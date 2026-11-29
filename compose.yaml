@@ -12,7 +12,12 @@ services:
       - "10.8.0.2:8230:8000"
     networks:
       - cloud_backend
+      - billing_front
 
 networks:
+  # Внутренняя сеть облака: DNS до cloud-db, без публикации портов.
   cloud_backend:
     external: true
+  # Своя bridge-сеть только для публикации порта на 10.8.0.2.
+  billing_front:
+    name: billing_front
