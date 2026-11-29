@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}{{ object.title }} · {{ month_title }} {{ year }}{% endblock %}
+{% block content %}
+<nav class="crumbs small">
+  <a href="/">Сводка</a> ·
+  <a href="/object/{{ object.id }}/{{ prev_year }}/{{ prev_month }}">← предыдущий месяц</a>
+</nav>
+<h1>{{ object.title }}</h1>
+<p class="muted">{{ month_title }} {{ year }}{% if object.address %} · {{ object.address }}{% endif %}</p>
+{% if saved %}<p class="ok">Сохранено.</p>{% endif %}
+
+<form method="post" action="/object/{{ object.id }}/{{ year }}/{{ month }}">
+  <div class="table-scroll">
+    <table class="grid">
+      <thead>
+        <tr>
+          <th>Услуга</th>
+          <th>Пред</th>
+          <th>Тек</th>
+          <th>Расход</th>
+          <th>Тариф</th>
+          <th>Долг</th>
+          <th>Пеня</th>
+          <th>Сумма</th>
+          <th>Вручную</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr id="row-{{ row.id }}">
+          <td class="service">
+            {{ row.title }}
+            <input type="hidden" name="service_id" value="{{ row.id }}">
+          </td>
+          {% for field in ("prev", "cur", "rate", "debt", "penalty") %}
+          <td><input class="cell" name="{{ field }}-{{ row.id }}" inputmode="decimal"
+                     value="{{ row[field]|num }}"
+                     hx-post="/calc" hx-trigger="change, keyup changed delay:500ms"
+                     hx-include="closest tr" hx-target="#calc-{{ row.id }}"></td>
+          {% endfor %}
+          <td id="calc-{{ row.id }}" class="calc">{{ fmt(row.amount) }}
+            {% if row.consumption is not none %}
+            <span class="muted small">расход {{ fmt(row.consumption) }}</span>
+            {% endif %}
+          </td>
+          <td class="override">
+            <label class="small">
+              <input type="checkbox" name="override-{{ row.id }}" {% if row.override %}checked{% endif %}>
+              сумма
+            </label>
+            <input class="cell" name="amount-{{ row.id }}" inputmode="decimal"
+                   value="{{ row.amount|num }}">
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="muted">У объекта нет услуг. Запустите импорт.</td></tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th colspan="7">ИТОГО</th>
+          <th class="calc">{{ fmt(total) }}</th>
+          <th></th>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+  <p class="actions">
+    <button type="submit">Сохранить период</button>
+    <a class="button secondary" href="/print/object/{{ object.id }}/{{ year }}/{{ month }}">Печать</a>
+  </p>
+</form>
+
+{% if periods %}
+<p class="muted small">Периоды:
+  {% for p in periods %}<a href="/object/{{ object.id }}/{{ p[0] }}/{{ p[1] }}">{{ "%02d"|format(p[1]) }}.{{ p[0] }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
+</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Налоги{% endblock %}
+{% block content %}
+<h1>Налоги</h1>
+<section class="card">
+  <h2>Добавить запись</h2>
+  <form method="post" action="/taxes" class="grid-form">
+    <label>Год <input name="year" inputmode="numeric" value="{{ today[:4] }}" required></label>
+    <label>Плательщик <input name="payer"></label>
+    <label>Объект <input name="object_title"></label>
+    <label>Начислено <input name="accrued" inputmode="decimal"></label>
+    <label>Оплачено <input name="paid" inputmode="decimal"></label>
+    <label>Дата оплаты <input name="paid_on" type="date"></label>
+    <label class="wide">Примечание <input name="note"></label>
+    <button type="submit">Записать</button>
+  </form>
+</section>
+
+{% for year, items in groups %}
+<section class="card">
+  <h2>{{ year }}</h2>
+  <div class="table-scroll">
+    <table class="grid">
+      <thead><tr><th>Плательщик</th><th>Объект</th><th>Начислено</th><th>Оплачено</th><th>Дата</th><th>Примечание</th><th></th></tr></thead>
+      <tbody>
+        {% for tax in items %}
+        <tr>
+          <td>{{ tax.payer }}</td>
+          <td>{{ tax.object_title }}</td>
+          <td class="right">{{ fmt(tax.accrued) }}</td>
+          <td class="right">{{ fmt(tax.paid) }}</td>
+          <td>{{ tax.paid_on.strftime("%d.%m.%Y") if tax.paid_on else "—" }}</td>
+          <td class="muted small">{{ tax.note }}</td>
+          <td>
+            <form method="post" action="/taxes/{{ tax.id }}/delete" class="inline">
+              <button type="submit" class="link danger">удалить</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% else %}
+<p class="muted">Записей нет.</p>
+{% endfor %}
+{% endblock %}

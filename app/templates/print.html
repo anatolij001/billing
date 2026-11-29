@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Коммуналка за {{ month_title }} {{ year }} г.</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="print-page">
+{% for block in blocks %}
+<section class="print-block">
+  <h2>Коммуналка за {{ month_title }} {{ year }} г.</h2>
+  <p class="print-payer">{{ block.payer }}{% if block.address %}, {{ block.address }}{% endif %}</p>
+  {% if block.payment_line %}<p class="print-paid">{{ block.payment_line }}</p>{% endif %}
+  <table class="print-table">
+    <thead>
+      <tr>
+        <th>Услуга</th><th>МЕСЯЦ</th><th>ГОД</th><th>Пред</th><th>Тек</th>
+        <th>Расход</th><th>Тариф</th><th>Сумма</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for service, accrual in block.rows %}
+      <tr>
+        <td>{{ service.title }}</td>
+        <td>{{ month_title }}</td>
+        <td>{{ year }}</td>
+        <td class="right">{{ accrual.prev|sum }}</td>
+        <td class="right">{{ accrual.cur|sum }}</td>
+        <td class="right">{{ accrual.consumption|sum }}</td>
+        <td class="right">{{ accrual.rate|sum }}</td>
+        <td class="right">{{ accrual.amount|sum }}</td>
+      </tr>
+      {% endfor %}
+      <tr class="print-total">
+        <td colspan="7">ИТОГО</td>
+        <td class="right">{{ block.total|sum }}</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+{% else %}
+<p>За {{ month_title }} {{ year }} г. данных нет.</p>
+{% endfor %}
+<p class="no-print print-actions">
+  <button type="button" onclick="window.print()">Печать</button>
+  <a href="/export/{{ year }}/{{ month }}.csv">CSV</a>
+  <a href="/">назад</a>
+</p>
+</body>
+</html>

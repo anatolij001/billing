@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Журнал{% endblock %}
+{% block content %}
+<h1>Журнал изменений</h1>
+<div class="table-scroll">
+  <table class="grid">
+    <thead><tr><th>Когда</th><th>Кто</th><th>Что</th><th>Объект</th><th>Данные</th></tr></thead>
+    <tbody>
+      {% for entry in entries %}
+      <tr>
+        <td>{{ entry.at.strftime("%d.%m.%Y %H:%M") }}</td>
+        <td>{{ entry.login or "—" }}</td>
+        <td>{{ entry.action }}</td>
+        <td>{{ entry.entity }}{% if entry.entity_id %} · {{ entry.entity_id }}{% endif %}</td>
+        <td class="muted small">{{ entry.payload }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="muted">Записей нет.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

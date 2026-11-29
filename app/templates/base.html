@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Коммуналка{% endblock %}</title>
+  <meta name="theme-color" content="#1f5f3f">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/static/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/vendor/htmx.min.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">Коммуналка</a>
+  {% if user %}
+  <nav class="nav">
+    <a href="/">Сводка</a>
+    <a href="/payments">Оплаты</a>
+    <a href="/taxes">Налоги</a>
+    <a href="/admin/objects">Объекты</a>
+    <a href="/journal">Журнал</a>
+  </nav>
+  <form method="post" action="/logout" class="logout">
+    <button type="submit" class="link">{{ user.login }} · выйти</button>
+  </form>
+  {% endif %}
+</header>
+<main class="wrap">
+  {% block content %}{% endblock %}
+</main>
+<footer class="foot">
+  <span class="muted small">billing · {{ self.title() }}</span>
+</footer>
+<script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("/sw.js").catch(function () {});
+    });
+  }
+</script>
+</body>
+</html>

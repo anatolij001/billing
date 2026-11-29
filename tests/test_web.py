@@ -1,0 +1,215 @@
+from datetime import date
+from decimal import Decimal
+
+from sqlmodel import select
+
+from app.models import Accrual, AuditLog, Payment, Tax
+from tests.conftest import login
+
+
+def test_anonymous_redirects_to_login(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "Вход" in response.text
+
+
+def test_login_rejects_wrong_password(client, admin):
+    response = client.post("/login", data={"login": admin.login, "password": "wrong"})
+    assert response.status_code == 401
+    assert "Неверный логин или пароль" in response.text
+
+
+def test_login_accepts_valid_password(client, admin):
+    response = login(client, admin.login, "test-password-123")
+    assert response.status_code == 200
+    assert admin.login in response.text
+
+
+def test_dashboard_shows_totals(admin_client, objects, accrual):
+    response = admin_client.get("/")
+    assert response.status_code == 200
+    assert "Объект А" in response.text
+    assert "744,42" in response.text
+
+
+def test_owner_sees_only_own_object(owner_client, objects, accrual):
+    first, second, _ = objects
+    own = owner_client.get(f"/object/{second.id}/2025/1")
+    assert own.status_code == 200
+    assert "Объект Б" in own.text
+
+    foreign = owner_client.get(f"/object/{first.id}/2025/1")
+    assert foreign.status_code == 404
+
+
+def test_owner_cannot_register_payment(owner_client, objects, session):
+    first, _, _ = objects
+    response = owner_client.post(
+        "/payments",
+        data={"object_id": first.id, "year": 2025, "month": "1", "amount": "100"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 403
+    assert session.exec(select(Payment)).all() == []
+
+
+def test_admin_registers_payment_and_audit(admin_client, objects, session):
+    first, _, _ = objects
+    response = admin_client.post(
+        "/payments",
+        data={
+            "object_id": first.id,
+            "year": 2025,
+            "month": "1",
+            "paid_on": "2025-02-10",
+            "amount": "744,42",
+            "method": "ВТБ",
+        },
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    payment = session.exec(select(Payment)).one()
+    assert payment.amount == Decimal("744.42")
+    assert payment.paid_on == date(2025, 2, 10)
+    actions = {entry.action for entry in session.exec(select(AuditLog)).all()}
+    assert "payment" in actions
+
+
+def test_save_period_computes_amount(admin_client, objects, session):
+    first, _, services = objects
+    service = services[0]
+    response = admin_client.post(
+        f"/object/{first.id}/2025/3",
+        data={
+            f"prev-{service.id}": "0",
+            f"cur-{service.id}": "114",
+            f"rate-{service.id}": "6,53",
+        },
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    row = session.exec(
+        select(Accrual).where(Accrual.year == 2025, Accrual.month == 3)
+    ).one()
+    assert row.consumption == Decimal("114")
+    assert row.amount == Decimal("744.42")
+    assert row.source == "manual"
+    assert any(entry.action == "save_period" for entry in session.exec(select(AuditLog)).all())
+
+
+def test_manual_amount_override(admin_client, objects, session):
+    first, _, services = objects
+    service = services[0]
+    admin_client.post(
+        f"/object/{first.id}/2025/4",
+        data={
+            f"prev-{service.id}": "0",
+            f"cur-{service.id}": "10",
+            f"rate-{service.id}": "100",
+            f"override-{service.id}": "on",
+            f"amount-{service.id}": "999,99",
+        },
+        follow_redirects=False,
+    )
+    row = session.exec(
+        select(Accrual).where(Accrual.year == 2025, Accrual.month == 4)
+    ).one()
+    assert row.amount == Decimal("999.99")
+
+
+def test_calc_preview_returns_amount(admin_client):
+    response = admin_client.post("/calc", data={"prev": "0", "cur": "10", "rate": "55,32"})
+    assert response.status_code == 200
+    assert "553,20" in response.text
+
+
+def test_print_form_contains_required_lines(admin_client, objects, accrual, session):
+    first, _, _ = objects
+    session.add(
+        Payment(
+            object_id=first.id,
+            year=2025,
+            month=1,
+            paid_on=date(2025, 2, 10),
+            amount=Decimal("744.42"),
+            method="ВТБ",
+        )
+    )
+    session.commit()
+
+    response = admin_client.get("/print/2025/1")
+    assert response.status_code == 200
+    text = response.text
+    assert "Коммуналка за январь 2025 г." in text
+    assert "Тестов Т.Т., ул. Тестовая 1" in text
+    assert "Оплачено 10.02.2025 через ВТБ" in text
+    assert "СВЕТ" in text
+    assert "ИТОГО" in text
+    assert "744,42" in text
+
+
+def test_print_object_forbidden_for_foreign_object(owner_client, objects, accrual):
+    first, _, _ = objects
+    assert owner_client.get(f"/print/object/{first.id}/2025/1").status_code == 404
+
+
+def test_csv_export(admin_client, objects, accrual):
+    response = admin_client.get("/export/2025/1.csv")
+    assert response.status_code == 200
+    assert "text/csv" in response.headers["content-type"]
+    assert "Объект А" in response.text
+    assert "744,42" in response.text
+
+
+def test_taxes_create_and_list(admin_client, session):
+    response = admin_client.post(
+        "/taxes",
+        data={
+            "year": "2024",
+            "payer": "Тестовый Плательщик",
+            "object_title": "Земля — Тест",
+            "accrued": "1000",
+            "paid": "500",
+            "paid_on": "2025-10-06",
+        },
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    tax = session.exec(select(Tax)).one()
+    assert tax.accrued == Decimal("1000.00")
+    page = admin_client.get("/taxes")
+    assert "2024" in page.text
+    assert "Тестовый Плательщик" in page.text
+
+
+def test_owner_cannot_create_tax(owner_client, session):
+    response = owner_client.post("/taxes", data={"year": "2024"}, follow_redirects=False)
+    assert response.status_code == 403
+    assert session.exec(select(Tax)).all() == []
+
+
+def test_pwa_endpoints(client):
+    manifest = client.get("/manifest.webmanifest")
+    assert manifest.status_code == 200
+    assert manifest.json()["name"] == "Коммуналка"
+    assert manifest.json()["icons"][0]["sizes"] == "192x192"
+
+    worker = client.get("/sw.js")
+    assert worker.status_code == 200
+    assert "javascript" in worker.headers["content-type"]
+
+
+def test_healthz(client):
+    response = client.get("/healthz")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_cross_origin_post_blocked(client, admin):
+    response = client.post(
+        "/login",
+        data={"login": admin.login, "password": "test-password-123"},
+        headers={"Origin": "https://evil.example"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 403

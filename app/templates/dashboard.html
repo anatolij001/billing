@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Сводка{% endblock %}
+{% block content %}
+<h1>{{ month_title }} {{ year }}</h1>
+{% if not rows %}
+  <p class="muted">Объектов нет. Запустите импорт или создайте объект.</p>
+{% endif %}
+<div class="cards">
+  {% for row in rows %}
+  <article class="card">
+    <h2><a href="/object/{{ row.object.id }}/{{ year }}/{{ month }}">{{ row.object.title }}</a></h2>
+    {% if row.object.address %}<p class="muted small">{{ row.object.address }}</p>{% endif %}
+    <p class="total">{{ fmt(row.total) }} ₽</p>
+    <p class="links small">
+      <a href="/object/{{ row.object.id }}/{{ year }}/{{ month }}">Показания</a>
+      <a href="/print/object/{{ row.object.id }}/{{ year }}/{{ month }}">Печать</a>
+    </p>
+    {% if row.periods %}
+    <p class="muted small">
+      {% for p in row.periods %}<a href="/object/{{ row.object.id }}/{{ p[0] }}/{{ p[1] }}">{{ "%02d"|format(p[1]) }}.{{ p[0] }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
+    </p>
+    {% endif %}
+  </article>
+  {% endfor %}
+</div>
+<p class="actions">
+  <a class="button" href="/print/{{ year }}/{{ month }}">Печать за {{ month_title }} {{ year }}</a>
+</p>
+{% endblock %}
