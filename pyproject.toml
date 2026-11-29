@@ -1,0 +1,47 @@
+[project]
+name = "billing"
+version = "0.1.0"
+description = "Учёт коммунальных начислений и оплат"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "sqlmodel>=0.0.22",
+    "alembic>=1.14",
+    "psycopg[binary]>=3.2",
+    "jinja2>=3.1",
+    "python-multipart>=0.0.17",
+    "itsdangerous>=2.2",
+    "argon2-cffi>=23.1",
+    "pydantic-settings>=2.6",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "httpx>=0.28",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app", "scripts"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+# B008: FastAPI использует вызовы Depends()/Form() в значениях по умолчанию.
+ignore = ["B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = [
+    "control: сверка с реальными .ods (нужен файл, иначе тест пропускается)",
+]
