@@ -1,0 +1,7 @@
+[Unit]
+Description=Проверка восстановления дампа billing из restic
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/billing-restore-check.sh

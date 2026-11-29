@@ -61,6 +61,15 @@ def create_app() -> FastAPI:
                     return Response("cross-origin POST запрещён", status_code=403)
         return await call_next(request)
 
+    @application.middleware("http")
+    async def static_cache(request: Request, call_next):
+        """Статика кешируется на 10 минут; разметка — всегда свежая."""
+        response = await call_next(request)
+        if request.url.path.startswith("/static/"):
+            response.headers.setdefault("Cache-Control", "public, max-age=600")
+            response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        return response
+
     @application.get("/healthz")
     def healthz() -> dict[str, str]:
         return {"status": "ok"}

@@ -1,5 +1,8 @@
 """Аутентификация и права: пароль argon2, сессия в подписанной cookie."""
 
+import time
+from collections import defaultdict
+
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError, VerifyMismatchError
 from fastapi import Depends, HTTPException, Request, status
@@ -7,6 +10,33 @@ from sqlmodel import Session, select
 
 from app.db import get_session
 from app.models import BillingObject, User
+
+
+class LoginLimiter:
+    """Не больше limit неудачных попыток за window секунд на пару «адрес + логин»."""
+
+    def __init__(self, limit: int = 5, window: int = 300) -> None:
+        self.limit = limit
+        self.window = window
+        self._failures: dict[str, list[float]] = defaultdict(list)
+
+    def _prune(self, key: str, now: float) -> None:
+        cutoff = now - self.window
+        self._failures[key] = [moment for moment in self._failures[key] if moment > cutoff]
+
+    def blocked(self, key: str) -> bool:
+        now = time.monotonic()
+        self._prune(key, now)
+        return len(self._failures[key]) >= self.limit
+
+    def fail(self, key: str) -> None:
+        self._failures[key].append(time.monotonic())
+
+    def reset(self, key: str) -> None:
+        self._failures.pop(key, None)
+
+
+login_limiter = LoginLimiter()
 
 _hasher = PasswordHasher()
 

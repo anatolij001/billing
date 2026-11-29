@@ -3,7 +3,7 @@
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Column, Numeric, UniqueConstraint
+from sqlalchemy import Column, Index, Numeric, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 MONTHS = (
@@ -100,6 +100,8 @@ class Accrual(SQLModel, table=True):
     __tablename__ = "accruals"
     __table_args__ = (
         UniqueConstraint("object_id", "service_id", "year", "month", name="uq_accrual_period"),
+        Index("ix_accruals_object_period", "object_id", "year", "month"),
+        Index("ix_accruals_service_period", "service_id", "year", "month"),
     )
 
     id: int | None = Field(default=None, primary_key=True)

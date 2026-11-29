@@ -125,6 +125,20 @@ shellcheck -S warning deploy/*.sh
 
 Нужны: `uv tool install playwright` и установленный Chromium. В обычный `pytest` не входит.
 
+## Деплой и обслуживание
+
+```bash
+./scripts/deploy.sh              # упаковка → передача → сборка → up → миграции → healthz
+```
+
+На Pi дополнительно стоят таймеры: `billing-backup.timer` (дамп 03:20) и
+`billing-restore-check.timer` (1-го числа 04:10, разворачивает последний дамп в временную базу).
+
+- Статика отдаётся с `Cache-Control: public, max-age=600` и `X-Content-Type-Options: nosniff`.
+- Вход: не больше 5 неудачных попыток за 5 минут на пару «адрес + логин», неудачи пишутся в журнал
+  (`login_failed`, `login_blocked`).
+- Индексы `accruals(object_id, year, month)` и `(service_id, year, month)` — под выборку периода.
+
 ## Данные и секреты
 
 - Персональные данные (ФИО, адреса, Л/С, ИНН, суммы) — только в рабочей базе; в тестах и

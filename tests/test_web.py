@@ -492,6 +492,33 @@ def test_healthz(client):
     assert response.json() == {"status": "ok"}
 
 
+def test_static_has_cache_header(client):
+    response = client.get("/static/app.css")
+    assert response.status_code == 200
+    assert "max-age=600" in response.headers.get("cache-control", "")
+    assert response.headers.get("x-content-type-options") == "nosniff"
+
+
+def test_login_rate_limited_after_failures(client, session):
+    from sqlmodel import select
+
+    from app.models import AuditLog
+
+    for _ in range(5):
+        response = client.post(
+            "/login", data={"login": "brute", "password": "wrong-password"}
+        )
+        assert response.status_code == 401
+
+    blocked = client.post("/login", data={"login": "brute", "password": "wrong-password"})
+    assert blocked.status_code == 429
+    assert "Слишком много попыток" in blocked.text
+
+    actions = {entry.action for entry in session.exec(select(AuditLog)).all()}
+    assert "login_failed" in actions
+    assert "login_blocked" in actions
+
+
 def test_cross_origin_post_blocked(client, admin):
     response = client.post(
         "/login",
