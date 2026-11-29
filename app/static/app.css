@@ -37,7 +37,7 @@ h2 { font-size: 1.1rem; margin: 0 0 .5rem; }
 .logout { margin-left: auto; }
 .logout .link { color: #dfeae3; }
 
-.wrap { max-width: 1100px; margin: 0 auto; padding: 1rem; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 1rem; }
 .foot { max-width: 1100px; margin: 0 auto; padding: 0 1rem 1.5rem; }
 
 .muted { color: var(--muted); }
@@ -123,14 +123,22 @@ table.grid td.override input.cell { width: 5.5rem; margin-top: .25rem; }
 
 /* Таблица периода: двухуровневая шапка и компактные поля */
 table.grid.period th,
-table.grid.period td { padding: .3rem .3rem; vertical-align: top; }
+table.grid.period td { padding: .25rem .25rem; vertical-align: top; }
 table.grid.period .group-row th { text-align: center; background: #dbe8e0; }
-table.grid.period input.cell { width: 5.2rem; }
-table.grid.period input.cell.date { width: 8.4rem; }
-table.grid.period input.cell.tiny { width: 5.2rem; margin-top: .2rem; }
-table.grid.period select { width: 7.5rem; padding: .3rem .35rem; }
-table.grid.period td.amount { min-width: 6.8rem; }
+table.grid.period .service { min-width: 8rem; }
+table.grid.period input.cell { width: 4.4rem; }
+table.grid.period input.cell.date { width: 7.2rem; font-size: .85rem; }
+table.grid.period input.cell.tiny { width: 4.4rem; margin-top: .2rem; }
+table.grid.period select { width: 6.2rem; padding: .3rem .3rem; }
+table.grid.period td.amount { min-width: 5.6rem; }
 table.grid.period .override { display: block; margin-top: .2rem; color: var(--muted); }
+
+/* Поле ручной суммы нужно только при включённом чекбоксе */
+table.grid.period td.amount input.cell.tiny { display: none; }
+table.grid.period td.amount:has(input[type="checkbox"]:checked) input.cell.tiny { display: inline-block; }
+table.grid.period td.amount:has(input[type="checkbox"]:checked) span[id^="amt-"] {
+  display: none;
+}
 
 /* Телефон: таблица превращается в карточки услуг, без прокрутки влево-вправо */
 @media (max-width: 760px) {

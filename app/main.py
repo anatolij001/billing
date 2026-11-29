@@ -43,6 +43,10 @@ def create_app() -> FastAPI:
     application.state.templates.env.filters["qty"] = fmt_qty
     application.state.templates.env.filters["rate"] = fmt_rate
     application.state.templates.env.filters["money"] = fmt
+    # Для полей ввода: пусто вместо «—».
+    application.state.templates.env.filters["iqty"] = lambda v: "" if v is None else fmt_qty(v)
+    application.state.templates.env.filters["irate"] = lambda v: "" if v is None else fmt_rate(v)
+    application.state.templates.env.filters["imoney"] = lambda v: "" if v is None else fmt(v)
     application.state.static_dir = str(BASE_DIR / "static")
     application.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 

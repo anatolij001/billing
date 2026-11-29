@@ -13,3 +13,4 @@ __pycache__/
 pgdata/
 *.log
 .DS_Store
+tests_e2e/artifacts/

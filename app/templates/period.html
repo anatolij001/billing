@@ -42,20 +42,20 @@
             <input type="hidden" name="service_id" value="{{ row.id }}">
           </td>
           <td data-label="Пред">
-            <input class="cell" name="prev-{{ row.id }}" inputmode="decimal" value="{{ row.prev|qty }}">
+            <input class="cell" name="prev-{{ row.id }}" inputmode="decimal" value="{{ row.prev|iqty }}">
           </td>
           <td data-label="Тек">
-            <input class="cell" name="cur-{{ row.id }}" inputmode="decimal" value="{{ row.cur|qty }}">
+            <input class="cell" name="cur-{{ row.id }}" inputmode="decimal" value="{{ row.cur|iqty }}">
           </td>
           <td class="calc" data-label="Расход"><span id="cons-{{ row.id }}">{{ row.consumption|qty }}</span></td>
           <td data-label="Тариф">
-            <input class="cell" name="rate-{{ row.id }}" inputmode="decimal" value="{{ row.rate|rate }}">
+            <input class="cell" name="rate-{{ row.id }}" inputmode="decimal" value="{{ row.rate|irate }}">
           </td>
           <td data-label="Долг">
-            <input class="cell" name="debt-{{ row.id }}" inputmode="decimal" value="{{ row.debt|money }}">
+            <input class="cell" name="debt-{{ row.id }}" inputmode="decimal" value="{{ row.debt|imoney }}">
           </td>
           <td data-label="Пеня">
-            <input class="cell" name="penalty-{{ row.id }}" inputmode="decimal" value="{{ row.penalty|money }}">
+            <input class="cell" name="penalty-{{ row.id }}" inputmode="decimal" value="{{ row.penalty|imoney }}">
           </td>
           <td class="calc amount" data-label="Сумма">
             <span id="amt-{{ row.id }}">{{ row.amount|money }}</span>
@@ -63,14 +63,14 @@
               <input type="checkbox" name="override-{{ row.id }}" {% if row.override %}checked{% endif %}> вручную
             </label>
             <input class="cell tiny" name="amount-{{ row.id }}" inputmode="decimal"
-                   value="{{ row.amount|money }}" aria-label="Сумма вручную">
+                   value="{{ row.amount|imoney }}" aria-label="Сумма вручную">
           </td>
           <td data-label="Показания, дата">
             <input class="cell date" type="date" name="readings_on-{{ row.id }}"
                    value="{{ row.readings_on.isoformat() if row.readings_on else '' }}">
           </td>
           <td data-label="Оплачено">
-            <input class="cell" name="paid-{{ row.id }}" inputmode="decimal" value="{{ row.paid|money }}">
+            <input class="cell" name="paid-{{ row.id }}" inputmode="decimal" value="{{ row.paid|imoney }}">
           </td>
           <td data-label="Оплата, дата">
             <input class="cell date" type="date" name="paid_on-{{ row.id }}"
