@@ -82,9 +82,19 @@ class Meter(SQLModel, table=True):
     account_no: str = ""
 
 
+class Bank(SQLModel, table=True):
+    """Справочник банков для оплаты ЖКХ."""
+
+    __tablename__ = "banks"
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str = Field(index=True, unique=True)
+    sort_order: int = 0
+    is_active: bool = True
+
+
 class Accrual(SQLModel, table=True):
     """Начисление по услуге за период. Показания и суммы — снимок, не ссылки."""
-
     __tablename__ = "accruals"
     __table_args__ = (
         UniqueConstraint("object_id", "service_id", "year", "month", name="uq_accrual_period"),
@@ -108,6 +118,10 @@ class Accrual(SQLModel, table=True):
     rest: Decimal | None = Field(default=None, sa_column=Column(MONEY, nullable=True))
 
     reported_by: str = ""
+    readings_on: date | None = None
+    paid_on: date | None = None
+    bank: str = ""
+    receipt: bool = False
     payment_method: str = ""
     note: str = ""
     source: str = Field(default="manual")

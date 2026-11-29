@@ -1,9 +1,10 @@
+import re
 from datetime import date
 from decimal import Decimal
 
 from sqlmodel import select
 
-from app.models import Accrual, AuditLog, Payment, Tax
+from app.models import Accrual, AuditLog, Bank, Payment, Tax
 from tests.conftest import login
 
 
@@ -115,6 +116,65 @@ def test_manual_amount_override(admin_client, objects, session):
         select(Accrual).where(Accrual.year == 2025, Accrual.month == 4)
     ).one()
     assert row.amount == Decimal("999.99")
+
+
+def test_period_table_columns_align(admin_client, objects, accrual):
+    """Регрессия: число ячеек в строке услуги совпадает с числом колонок в шапке."""
+    first, _, _ = objects
+    page = admin_client.get(f"/object/{first.id}/2025/1").text
+
+    row = re.search(r'<tr id="row-\d+">(.*?)</tr>', page, re.S)
+    assert row is not None
+    cells = len(re.findall(r"<td[ >]", row.group(1)))
+    assert cells == 13
+
+    head = re.search(r"<thead>(.*?)</thead>", page, re.S).group(1)
+    second_row = re.findall(r"<tr>(.*?)</tr>", head, re.S)[-1]
+    header_cells = len(re.findall(r"<th[ >]", second_row)) + 1  # + «Услуга» с rowspan
+    assert header_cells == cells
+
+
+def test_save_period_marks(admin_client, objects, session):
+    first, _, services = objects
+    service = services[0]
+    admin_client.post(
+        f"/object/{first.id}/2025/6",
+        data={
+            f"prev-{service.id}": "0",
+            f"cur-{service.id}": "5",
+            f"rate-{service.id}": "10",
+            f"readings_on-{service.id}": "2025-06-20",
+            f"paid-{service.id}": "50",
+            f"paid_on-{service.id}": "2025-06-25",
+            f"bank-{service.id}": "ВТБ",
+            f"receipt-{service.id}": "on",
+        },
+        follow_redirects=False,
+    )
+    row = session.exec(
+        select(Accrual).where(Accrual.year == 2025, Accrual.month == 6)
+    ).one()
+    assert row.readings_on == date(2025, 6, 20)
+    assert row.paid == Decimal("50.00")
+    assert row.paid_on == date(2025, 6, 25)
+    assert row.bank == "ВТБ"
+    assert row.receipt is True
+
+
+def test_banks_admin(admin_client, session):
+    response = admin_client.post(
+        "/admin/banks", data={"name": "Тест-Банк"}, follow_redirects=False
+    )
+    assert response.status_code == 303
+    assert session.exec(select(Bank).where(Bank.name == "Тест-Банк")).first() is not None
+
+    page = admin_client.get("/admin/banks")
+    assert page.status_code == 200
+    assert "Тест-Банк" in page.text
+
+
+def test_owner_cannot_manage_banks(owner_client):
+    assert owner_client.get("/admin/banks").status_code == 403
 
 
 def test_calc_preview_returns_amount(admin_client):

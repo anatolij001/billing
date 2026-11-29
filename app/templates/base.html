@@ -20,6 +20,7 @@
     <a href="/payments">Оплаты</a>
     <a href="/taxes">Налоги</a>
     <a href="/admin/objects">Объекты</a>
+    {% if user.role == "admin" %}<a href="/admin/banks">Банки</a>{% endif %}
     <a href="/journal">Журнал</a>
   </nav>
   <form method="post" action="/logout" class="logout">

@@ -12,6 +12,7 @@ import json
 import re
 import sys
 from dataclasses import asdict, dataclass, field
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from sqlmodel import Session, select
 from app.db import get_engine
 from app.money import amount as calc_amount
 from app.money import consumption as calc_consumption
-from scripts.ods import MonthBlock, Sheet, iter_month_blocks, read_workbook
+from scripts.ods import MonthBlock, Sheet, date_from_text, iter_month_blocks, read_workbook
 
 SHEET_OBJECTS: dict[str, tuple[str, str, int]] = {
     "Дементова ВИ": ("dem", "Дементова ВИ", 10),
@@ -146,6 +147,35 @@ def get_service(session: Session, object_id: int, title: str):
     return service
 
 
+def _as_date(value: object, block: MonthBlock) -> date | None:
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        return date_from_text(value, block.year, block.month)
+    return None
+
+
+def _as_bool(value: object) -> bool:
+    if value is None:
+        return False
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int | float | Decimal):
+        return bool(value)
+    text = str(value).strip().lower()
+    return text not in {"", "нет", "0", "-", "no", "false"}
+
+
+def _match_bank(names: list[str], value: object) -> str:
+    text = str(value or "").strip().lower()
+    if not text:
+        return ""
+    for name in names:
+        if name.lower() in text:
+            return name
+    return ""
+
+
 def import_sheet(
     session: Session,
     sheet: Sheet,
@@ -153,10 +183,16 @@ def import_sheet(
     until: tuple[int, int] | None,
     report: ImportReport,
 ) -> None:
-    from app.models import Accrual, Meter
+    from app.models import Accrual, Bank, Meter
 
     code, title, order = SHEET_OBJECTS[sheet.name]
     obj = get_object(session, code, title, order)
+    bank_names = [
+        bank.name
+        for bank in session.exec(
+            select(Bank).where(Bank.is_active.is_(True)).order_by(Bank.sort_order)
+        )
+    ]
     blocks = pick_blocks(iter_month_blocks(sheet), report)
     stats = {"blocks": 0, "rows": 0, "skipped": 0, "mismatches": 0, "no_amount": 0}
     for block in blocks:
@@ -224,6 +260,14 @@ def import_sheet(
             accrual.amount = stored_amount
             accrual.reported_by = str(values.get("reported_by") or "")[:200]
             accrual.payment_method = str(values.get("payment_method") or "")[:100]
+            accrual.readings_on = _as_date(values.get("readings_on"), block) or _as_date(
+                accrual.reported_by, block
+            )
+            accrual.paid_on = _as_date(values.get("paid_on"), block) or _as_date(
+                values.get("paid"), block
+            )
+            accrual.bank = _match_bank(bank_names, values.get("payment_method"))
+            accrual.receipt = _as_bool(values.get("receipt"))
             session.add(accrual)
             stats["rows"] += 1
     report.sheets[sheet.name] = stats

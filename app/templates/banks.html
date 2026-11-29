@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Банки{% endblock %}
+{% block content %}
+<h1>Справочник банков</h1>
+<section class="card">
+  <h2>Добавить банк</h2>
+  <form method="post" action="/admin/banks" class="grid-form">
+    <label>Название <input name="name" required maxlength="100"></label>
+    <button type="submit">Добавить</button>
+  </form>
+</section>
+
+<section class="card">
+  <div class="table-scroll">
+    <table class="grid">
+      <thead><tr><th>Название</th><th>Активен</th><th></th></tr></thead>
+      <tbody>
+        {% for bank in banks %}
+        <tr>
+          <td>{{ bank.name }}</td>
+          <td>{{ "да" if bank.is_active else "нет" }}</td>
+          <td>
+            <form method="post" action="/admin/banks/{{ bank.id }}/toggle" class="inline">
+              <button type="submit" class="link">{{ "скрыть" if bank.is_active else "вернуть" }}</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="3" class="muted">Список пуст.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

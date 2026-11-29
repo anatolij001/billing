@@ -11,10 +11,14 @@
 
 <form method="post" action="/object/{{ object.id }}/{{ year }}/{{ month }}">
   <div class="table-scroll">
-    <table class="grid">
+    <table class="grid period">
       <thead>
+        <tr class="group-row">
+          <th rowspan="2">Услуга</th>
+          <th colspan="7">Показания и начисление</th>
+          <th colspan="5">Отметки</th>
+        </tr>
         <tr>
-          <th>Услуга</th>
           <th>Пред</th>
           <th>Тек</th>
           <th>Расход</th>
@@ -22,45 +26,82 @@
           <th>Долг</th>
           <th>Пеня</th>
           <th>Сумма</th>
-          <th>Вручную</th>
+          <th>Показания,<br><span class="muted small">дата</span></th>
+          <th>Оплачено</th>
+          <th>Оплата,<br><span class="muted small">дата</span></th>
+          <th>Банк</th>
+          <th>Квитанция</th>
         </tr>
       </thead>
       <tbody>
         {% for row in rows %}
         <tr id="row-{{ row.id }}">
-          <td class="service">
+          <td class="service" data-label="Услуга">
             {{ row.title }}
             <input type="hidden" name="service_id" value="{{ row.id }}">
           </td>
-          {% for field in ("prev", "cur", "rate", "debt", "penalty") %}
-          <td><input class="cell" name="{{ field }}-{{ row.id }}" inputmode="decimal"
-                     value="{{ row[field]|num }}"
-                     hx-post="/calc" hx-trigger="change, keyup changed delay:500ms"
-                     hx-include="closest tr" hx-target="#calc-{{ row.id }}"></td>
-          {% endfor %}
-          <td id="calc-{{ row.id }}" class="calc">{{ fmt(row.amount) }}
-            {% if row.consumption is not none %}
-            <span class="muted small">расход {{ fmt(row.consumption) }}</span>
-            {% endif %}
+          {% for field in ("prev", "cur") %}
+          <td data-label="{{ 'Пред' if field == 'prev' else 'Тек' }}">
+            <input class="cell" name="{{ field }}-{{ row.id }}" inputmode="decimal"
+                   value="{{ row[field]|num }}"
+                   hx-post="/calc" hx-trigger="change, keyup changed delay:500ms"
+                   hx-include="closest tr" hx-swap="none">
           </td>
-          <td class="override">
-            <label class="small">
-              <input type="checkbox" name="override-{{ row.id }}" {% if row.override %}checked{% endif %}>
-              сумма
+          {% endfor %}
+          <td class="calc" data-label="Расход"><span id="cons-{{ row.id }}">{{ fmt(row.consumption) }}</span></td>
+          {% for field, label in (("rate", "Тариф"), ("debt", "Долг"), ("penalty", "Пеня")) %}
+          <td data-label="{{ label }}">
+            <input class="cell" name="{{ field }}-{{ row.id }}" inputmode="decimal"
+                   value="{{ row[field]|num }}"
+                   hx-post="/calc" hx-trigger="change, keyup changed delay:500ms"
+                   hx-include="closest tr" hx-swap="none">
+          </td>
+          {% endfor %}
+          <td class="calc amount" data-label="Сумма">
+            <span id="amt-{{ row.id }}">{{ fmt(row.amount) }}</span>
+            <label class="small override">
+              <input type="checkbox" name="override-{{ row.id }}" {% if row.override %}checked{% endif %}> вручную
             </label>
-            <input class="cell" name="amount-{{ row.id }}" inputmode="decimal"
-                   value="{{ row.amount|num }}">
+            <input class="cell tiny" name="amount-{{ row.id }}" inputmode="decimal"
+                   value="{{ row.amount|num }}" aria-label="Сумма вручную">
+          </td>
+          <td data-label="Показания, дата">
+            <input class="cell date" type="date" name="readings_on-{{ row.id }}"
+                   value="{{ row.readings_on.isoformat() if row.readings_on else '' }}">
+          </td>
+          <td data-label="Оплачено">
+            <input class="cell" name="paid-{{ row.id }}" inputmode="decimal"
+                   value="{{ row.paid|num }}">
+          </td>
+          <td data-label="Оплата, дата">
+            <input class="cell date" type="date" name="paid_on-{{ row.id }}"
+                   value="{{ row.paid_on.isoformat() if row.paid_on else '' }}">
+          </td>
+          <td data-label="Банк">
+            <select name="bank-{{ row.id }}">
+              <option value="">—</option>
+              {% set names = banks|map(attribute="name")|list %}
+              {% if row.bank and row.bank not in names %}
+              <option value="{{ row.bank }}" selected>{{ row.bank }}</option>
+              {% endif %}
+              {% for bank in banks %}
+              <option value="{{ bank.name }}" {% if row.bank == bank.name %}selected{% endif %}>{{ bank.name }}</option>
+              {% endfor %}
+            </select>
+          </td>
+          <td data-label="Квитанция">
+            <input type="checkbox" name="receipt-{{ row.id }}" {% if row.receipt %}checked{% endif %}>
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="9" class="muted">У объекта нет услуг. Запустите импорт.</td></tr>
+        <tr><td colspan="13" class="muted">У объекта нет услуг. Запустите импорт.</td></tr>
         {% endfor %}
       </tbody>
       <tfoot>
         <tr>
           <th colspan="7">ИТОГО</th>
-          <th class="calc">{{ fmt(total) }}</th>
-          <th></th>
+          <th>{{ fmt(total) }}</th>
+          <th colspan="5"></th>
         </tr>
       </tfoot>
     </table>

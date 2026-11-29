@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from sqlmodel import Session, select
 
-from app.models import Accrual, BillingObject, Payment, Service, Tax
+from app.models import Accrual, Bank, BillingObject, Payment, Service, Tax
 
 
 def object_services(session: Session, object_id: int) -> list[Service]:
@@ -26,6 +26,15 @@ def period_accruals(
         Accrual.month == month,
     )
     return {accrual.service_id: accrual for accrual in session.exec(statement)}
+
+
+def active_banks(session: Session) -> list[Bank]:
+    statement = (
+        select(Bank)
+        .where(Bank.is_active.is_(True))
+        .order_by(Bank.sort_order, Bank.name)
+    )
+    return list(session.exec(statement))
 
 
 def period_rows(

@@ -119,7 +119,58 @@ table.grid td.calc { white-space: nowrap; }
 table.grid td.override { min-width: 8rem; }
 table.grid td.override input.cell { width: 5.5rem; margin-top: .25rem; }
 
-.print-actions { display: flex; gap: 1rem; margin: 1rem; }
+/* Таблица периода: двухуровневая шапка и компактные поля */
+table.grid.period th,
+table.grid.period td { padding: .3rem .3rem; vertical-align: top; }
+table.grid.period .group-row th { text-align: center; background: #dbe8e0; }
+table.grid.period input.cell { width: 5.2rem; }
+table.grid.period input.cell.date { width: 8.4rem; }
+table.grid.period input.cell.tiny { width: 5.2rem; margin-top: .2rem; }
+table.grid.period select { width: 7.5rem; padding: .3rem .35rem; }
+table.grid.period td.amount { min-width: 6.8rem; }
+table.grid.period .override { display: block; margin-top: .2rem; color: var(--muted); }
+
+/* Телефон: таблица превращается в карточки услуг, без прокрутки влево-вправо */
+@media (max-width: 760px) {
+  table.grid.period thead { display: none; }
+  table.grid.period,
+  table.grid.period tbody,
+  table.grid.period tr,
+  table.grid.period td,
+  table.grid.period tfoot { display: block; }
+  table.grid.period tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .35rem .8rem;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: .6rem .7rem;
+    margin: 0 0 .7rem;
+    background: #fff;
+  }
+  table.grid.period td { border: 0; padding: 0; }
+  table.grid.period td.service { grid-column: 1 / -1; font-size: 1rem; }
+  table.grid.period td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: .72rem;
+    color: var(--muted);
+  }
+  table.grid.period td.service::before { content: ""; }
+  table.grid.period input.cell,
+  table.grid.period input.cell.date,
+  table.grid.period input.cell.tiny,
+  table.grid.period select { width: 100%; }
+  table.grid.period tfoot tr {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--green-soft);
+    border-radius: 10px;
+    padding: .5rem .7rem;
+  }
+  table.grid.period tfoot th { background: none; border: 0; }
+}
 
 /* Печать */
 .print-page { background: #fff; }

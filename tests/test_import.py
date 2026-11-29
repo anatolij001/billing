@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -68,6 +69,28 @@ def test_reimport_updates_instead_of_duplicating(session, workbook):
     run_import(workbook, (2025, 1), None, None, apply=True)
     rows = session.exec(select(Accrual)).all()
     assert len(rows) == 3  # 2 строки января + 1 строка февраля, без дублей
+
+
+def test_import_marks_bank_receipt_and_readings_date(session, workbook):
+    """Банк, квитанция и дата показаний переносятся из файла."""
+    from app.models import Bank
+
+    session.add(Bank(name="ВТБ", sort_order=10))
+    session.commit()
+    run_import(workbook, (2025, 1), None, None, apply=True)
+
+    obj = session.exec(select(BillingObject).where(BillingObject.code == "kut")).one()
+    service = session.exec(
+        select(Service).where(Service.object_id == obj.id, Service.code == "svet")
+    ).one()
+    row = session.exec(
+        select(Accrual).where(
+            Accrual.object_id == obj.id, Accrual.service_id == service.id, Accrual.month == 1
+        )
+    ).one()
+    assert row.bank == "ВТБ"
+    assert row.receipt is True
+    assert row.readings_on == date(2025, 1, 15)
 
 
 def test_payer_line_imported_from_print_form(session, workbook, tmp_path):

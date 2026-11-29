@@ -71,7 +71,8 @@ _aliases("penalty", ("Пеня", "Пени"))
 _aliases("paid", ("Оплатил", "Оплачено", "Я оплатил"))
 _aliases("rest", ("Остаток",))
 _aliases("reported_by", ("Передал показания",))
-_aliases("payment_method", ("Банк", "Квитанция", "Способ оплаты"))
+_aliases("payment_method", ("Банк", "Способ оплаты"))
+_aliases("receipt", ("Квитанция", "Наличие квитанции"))
 _aliases("paid_on", ("Дата оплаты", "Оплатил, дата"))
 _aliases("account", ("Л/С ИНН", "ЛС / ИНН", "Л/С", "ЛС", "Лицевой счет"))
 
@@ -249,6 +250,31 @@ def _cell_value(cell: Cell) -> object:
         return cell.date
     text = cell.text.strip()
     return text or None
+
+
+DATE_RE = re.compile(r"(\d{1,2})[.\-/](\d{1,2})(?:[.\-/](\d{2,4}))?")
+
+
+def date_from_text(text: str, default_year: int, default_month: int) -> date | None:
+    """Достаёт дату из текста вида «12.11.2026» / «12.11» / «12.11.26»."""
+    match = DATE_RE.search(text or "")
+    if not match:
+        return None
+    day, month = int(match.group(1)), int(match.group(2))
+    raw_year = match.group(3)
+    if raw_year:
+        year = int(raw_year) + (2000 if len(raw_year) == 2 else 0)
+    else:
+        year = default_year
+    try:
+        return date(year, month, day)
+    except ValueError:
+        if not raw_year:
+            try:
+                return date(default_year, default_month, day)
+            except ValueError:
+                return None
+        return None
 
 
 def iter_month_blocks(sheet: Sheet) -> list[MonthBlock]:

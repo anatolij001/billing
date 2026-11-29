@@ -13,7 +13,13 @@ from app.money import amount as calc_amount
 from app.money import consumption as calc_consumption
 from app.money import fmt as _fmt
 from app.money import money, to_decimal
-from app.queries import latest_period, object_periods, period_rows, period_total
+from app.queries import (
+    active_banks,
+    latest_period,
+    object_periods,
+    period_rows,
+    period_total,
+)
 from app.security import available_objects, get_current_user, get_object_for_user, require_admin
 
 router = APIRouter()
@@ -23,6 +29,15 @@ def _previous_period(year: int, month: int) -> tuple[int, int]:
     if month == 1:
         return year - 1, 12
     return year, month - 1
+
+
+def _form_date(value: str | None) -> date | None:
+    if not value or not value.strip():
+        return None
+    try:
+        return date.fromisoformat(value.strip())
+    except ValueError:
+        return None
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -95,6 +110,11 @@ def period_page(
                 "penalty": accrual.penalty if accrual else None,
                 "amount": accrual.amount if accrual else None,
                 "consumption": accrual.consumption if accrual else None,
+                "readings_on": accrual.readings_on if accrual else None,
+                "paid": accrual.paid if accrual else None,
+                "paid_on": accrual.paid_on if accrual else None,
+                "bank": accrual.bank if accrual else "",
+                "receipt": bool(accrual.receipt) if accrual else False,
                 "override": bool(
                     accrual
                     and accrual.amount is not None
@@ -118,6 +138,7 @@ def period_page(
             "prev_year": prev_year,
             "prev_month": prev_month,
             "periods": object_periods(session, obj.id)[:12],
+            "banks": active_banks(session),
             "fmt": _fmt,
         },
     )
@@ -144,7 +165,18 @@ async def save_period(
         penalty = to_decimal(form.get(f"penalty-{prefix}"))
         override = form.get(f"override-{prefix}") == "on"
         manual_amount = to_decimal(form.get(f"amount-{prefix}"))
-        if all(value is None for value in (prev, cur, rate, debt, penalty)) and not override:
+        paid = to_decimal(form.get(f"paid-{prefix}"))
+        readings_on = _form_date(form.get(f"readings_on-{prefix}"))
+        paid_on = _form_date(form.get(f"paid_on-{prefix}"))
+        bank = str(form.get(f"bank-{prefix}") or "").strip()[:100]
+        receipt = form.get(f"receipt-{prefix}") == "on"
+        marks = (readings_on, paid_on, bank, paid)
+        if (
+            all(value is None for value in (prev, cur, rate, debt, penalty))
+            and not override
+            and all(value in (None, "") for value in marks)
+            and not receipt
+        ):
             continue
         consumption = calc_consumption(prev, cur)
         total_value = manual_amount if override else calc_amount(consumption, rate, debt, penalty)
@@ -159,7 +191,13 @@ async def save_period(
         accrual.debt = debt
         accrual.penalty = penalty
         accrual.amount = total_value
-        accrual.reported_by = user.full_name or user.login
+        accrual.paid = paid
+        accrual.readings_on = readings_on
+        accrual.paid_on = paid_on
+        accrual.bank = bank
+        accrual.receipt = receipt
+        if not accrual.reported_by:
+            accrual.reported_by = user.full_name or user.login
         session.add(accrual)
         changed += 1
     record(
@@ -185,9 +223,10 @@ async def calc_preview(request: Request, user: User = Depends(get_current_user))
         to_decimal(form.get("debt")),
         to_decimal(form.get("penalty")),
     )
+    service_id = str(form.get("service_id") or "")
     html = (
-        f'<span class="muted">{_fmt(consumption)}</span>'
-        f' <strong>{_fmt(total_value)}</strong>'
+        f'<span id="cons-{service_id}" hx-swap-oob="true">{_fmt(consumption)}</span>'
+        f'<span id="amt-{service_id}" hx-swap-oob="true">{_fmt(total_value)}</span>'
     )
     return HTMLResponse(html)
 
@@ -306,6 +345,57 @@ def update_object(
     record(session, user, "object_update", "object", obj.id, {"title": obj.title})
     session.commit()
     return RedirectResponse("/admin/objects", status_code=303)
+
+
+@router.get("/admin/banks", response_class=HTMLResponse)
+def banks_page(
+    request: Request,
+    user: User = Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    from app.models import Bank
+
+    banks = list(session.exec(select(Bank).order_by(Bank.sort_order, Bank.name)))
+    return request.app.state.templates.TemplateResponse(
+        request, "banks.html", {"user": user, "banks": banks}
+    )
+
+
+@router.post("/admin/banks")
+def add_bank(
+    name: str = Form(...),
+    user: User = Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    from app.models import Bank
+
+    clean = name.strip()[:100]
+    if not clean:
+        raise HTTPException(status_code=400, detail="Пустое название")
+    existing = session.exec(select(Bank).where(Bank.name == clean)).first()
+    if existing is None:
+        session.add(Bank(name=clean, sort_order=1000))
+        record(session, user, "bank_add", "bank", clean)
+        session.commit()
+    return RedirectResponse("/admin/banks", status_code=303)
+
+
+@router.post("/admin/banks/{bank_id}/toggle")
+def toggle_bank(
+    bank_id: int,
+    user: User = Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    from app.models import Bank
+
+    bank = session.get(Bank, bank_id)
+    if bank is None:
+        raise HTTPException(status_code=404, detail="Банк не найден")
+    bank.is_active = not bank.is_active
+    session.add(bank)
+    record(session, user, "bank_toggle", "bank", bank_id, {"active": bank.is_active})
+    session.commit()
+    return RedirectResponse("/admin/banks", status_code=303)
 
 
 @router.get("/journal", response_class=HTMLResponse)
