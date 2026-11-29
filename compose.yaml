@@ -1,0 +1,16 @@
+services:
+  billing:
+    build: .
+    image: billing:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      BILLING_ENVIRONMENT: prod
+    ports:
+      - "10.8.0.2:8230:8000"
+    networks:
+      - cloud_backend
+
+networks:
+  cloud_backend:
+    external: true

@@ -1,0 +1,7 @@
+[Unit]
+Description=Дамп базы billing в staging для restic
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/billing-backup.sh

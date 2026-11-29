@@ -4,60 +4,96 @@
 пени, оплаты, долг по объектам (Армавир, Краснодар, Питер-аренда) и отдельный учёт налогов.
 Решение, требования и приёмка MVP — `hub/docs/decisions/0012-billing-app.md`.
 
-**Статус:** заведён контур (29.11.2026). Каркас приложения ещё не создан — см. `STATE.md`.
+**Статус:** MVP собран (29.11.2026): импорт `.ods`, ввод периода, оплаты, налоги, печатная
+форма, PWA. Что осталось — `STATE.md`.
 
-## Стек (из решения 0012)
+## Стек
 
-- Python 3.13, FastAPI, SQLAlchemy/SQLModel, Alembic
-- Jinja2 + HTMX, PWA-манифест — без сборки фронтенда
-- Postgres 17 (отдельная база `billing` в существующем кластере на Pi)
+- Python 3.13, FastAPI, SQLModel, Alembic, Jinja2 + HTMX (без сборки фронтенда), PWA-манифест
+- Postgres 17 — существующий кластер `cloud-db` на Pi, отдельная база `billing` и роль `billing`
 - Docker: контейнер в `/srv/billing`, вход `https://billing.sidorov-an.ru` через Caddy на VPS
+- Вход: одна учётная запись админа, пароль argon2. Роли `admin`/`owner` есть в модели, отдельные
+  учётки и TOTP отложены до после MVP
 
-## Планируемая структура
+## Структура
 
 ```
-app/            # FastAPI: routers, models, templates, static
-migrations/     # Alembic
-scripts/        # парсер .ods, импорт, обслуживание
-tests/          # pytest: расчёты, импорт, роли, печатная форма
-Dockerfile
-compose.yaml
-.env.example    # имена переменных без значений
+app/            FastAPI: config, db, models, money, security, audit, queries, routers, шаблоны, static
+migrations/     Alembic (0001_init)
+scripts/        парсер .ods, импорт, создание пользователя, иконки PWA
+deploy/         юнит и скрипт ежедневного дампа базы в staging restic
+tests/          pytest: расчёт, парсер, импорт, веб, контрольный месяц
+Dockerfile, compose.yaml, .env.example
 ```
 
-## Локальный запуск (после появления каркаса)
+## Локальный запуск
 
 ```bash
-python -m venv .venv && . .venv/bin/activate
-pip install -e '.[dev]'
-cp .env.example .env          # заполнить локальные значения
-alembic upgrade head
-uvicorn app.main:app --reload
+uv sync
+cp .env.example .env          # заполнить BILLING_SECRET_KEY; локально можно SQLite
+uv run alembic upgrade head
+uv run python -m scripts.create_user --login admin --name "Админ"
+uv run uvicorn app.main:app --reload
 ```
+
+Импорт данных (по умолчанию сухой прогон, запись — с `--apply`):
+
+```bash
+uv run python -m scripts.import_ods \
+  --file "$HOME/Nextcloud/Сидоров АН/Коммуналка/Начисления.ods" \
+  --print-file "$HOME/Nextcloud/Сидоров АН/Коммуналка/Общий расчет - Распечатать.ods" \
+  --since 2026-11
+```
+
+`--since` по умолчанию `2026-11`; показания берутся значениями из файла, не ссылками.
+Отчёт печатает только счётчики (блоки, строки, расхождения) — без ФИО, Л/С и сумм.
 
 ## Тесты
 
 ```bash
-pytest -q
-ruff check .
+uv run pytest -q                  # всё, кроме сверки с рабочим файлом
+uv run pytest -q -m control       # сверка с реальными .ods (путь в BILLING_ODS_FILE)
+uv run ruff check .
+shellcheck -S warning deploy/*.sh
 ```
 
-Контрольные числа для теста импорта и расчёта: Кутепов АИ, январь 2025 — свет
-`114 × 6,53 = 744,42`, вода `10 × 55,32 = 553,20`.
+Контрольный месяц (приёмка 0012): Кутепов АИ, январь 2025 — свет `114 × 6,53 = 744,42`,
+вода `10 × 55,32 = 553,20`. Это проверяет `tests/test_control.py` по рабочему файлу.
 
-## Деплой (согласуется с хабом)
+## Деплой
 
-1. Каталог `/srv/billing` на Pi, `.env` с паролем БД (`600`).
-2. Порт приложения публикуется только для WireGuard: guard-скрипт
-   `/usr/local/sbin/cloud-8080-guard.sh` с `PORT=<порт> ALLOWED=10.8.0.0/24`
-   (drop-in в `/etc/systemd/system/docker.service.d/`).
-3. Сайт `billing.sidorov-an.ru` в Caddy на VPS → `reverse_proxy 10.8.0.2:<порт>`.
-4. Бэкап: `pg_dump` базы `billing` в restic облака.
+1. Роль и база в `cloud-db` (пароль — только в `/srv/billing/.env`, `600`):
 
-Номер порта, домен и параметры базы фиксирует хаб: `hub/machines/rpi5.md`.
+   ```bash
+   sudo docker exec -i cloud-db psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+   CREATE ROLE billing LOGIN PASSWORD 'ЗАМЕНИТЬ';
+   CREATE DATABASE billing OWNER billing;
+   SQL
+   ```
 
-## Данные
+2. `/srv/billing`: репозиторий + `.env` (`600`) с
+   `BILLING_DATABASE_URL=postgresql+psycopg://billing:…@cloud-db:5432/billing`,
+   `BILLING_SECRET_KEY` (64+ случайных символа), `BILLING_COOKIE_SECURE=1`,
+   `BILLING_ENVIRONMENT=prod`.
+3. `docker compose up -d --build`, затем `docker compose run --rm billing alembic upgrade head`
+   и `docker compose run --rm billing python -m scripts.create_user --login admin`.
+4. Порт: контейнер публикует `10.8.0.2:8230` (только WireGuard), guard-drop-in не нужен.
+5. Caddy на `ztv-vps`:
 
-- Персональные данные (ФИО, адреса, Л/С, ИНН, суммы) — только в рабочей базе, не в git.
-- Секреты — в `.env` (`600`), в репозиторий не попадают.
-- Исходные таблицы `~/Nextcloud/Сидоров АН/Коммуналка/*.ods` после переноса остаются архивом.
+   ```caddy
+   billing.sidorov-an.ru {
+       reverse_proxy 10.8.0.2:8230
+   }
+   ```
+6. Бэкап: `deploy/billing-backup.sh` → `/usr/local/sbin/`, юнит и таймер в `/etc/systemd/system/`,
+   `systemctl enable --now billing-backup.timer`. Дамп ложится в `/srv/backup/staging` и попадает
+   в существующий снимок restic облака.
+7. Проверка: `curl -sS -o /dev/null -w '%{http_code}\n' https://billing.sidorov-an.ru/` → `200`,
+   установка PWA на Android, печать месяца, восстановление дампа во временную базу.
+
+## Данные и секреты
+
+- Персональные данные (ФИО, адреса, Л/С, ИНН, суммы) — только в рабочей базе; в тестах и
+  примерах — вымышленные.
+- Секреты — в `.env` (`600`), в git не попадают.
+- Исходные `.ods` остаются архивом в Nextcloud.
