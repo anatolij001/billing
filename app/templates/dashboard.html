@@ -1,7 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Сводка{% endblock %}
 {% block content %}
-<h1>{{ month_title }} {{ year }}</h1>
+<div class="month-nav">
+  <a class="button secondary" href="/?year={{ prev_year }}&month={{ prev_month }}" aria-label="Предыдущий месяц">←</a>
+  <h1>{{ month_title }} {{ year }}</h1>
+  <a class="button secondary" href="/?year={{ next_year }}&month={{ next_month }}" aria-label="Следующий месяц">→</a>
+</div>
 {% if not rows %}
   <p class="muted">Объектов нет. Запустите импорт или создайте объект.</p>
 {% endif %}
@@ -10,11 +14,20 @@
   <article class="card">
     <h2><a href="/object/{{ row.object.id }}/{{ year }}/{{ month }}">{{ row.object.title }}</a></h2>
     {% if row.object.address %}<p class="muted small">{{ row.object.address }}</p>{% endif %}
-    <p class="total">{{ fmt(row.total) }} ₽</p>
+    <p class="total">{{ row.total|money }} ₽</p>
+    <p class="muted small">
+      оплачено {{ row.paid|money }} ·
+      {% if row.debt > 0 %}долг {{ row.debt|money }}
+      {% elif row.debt < 0 %}переплата {{ (-row.debt)|money }}
+      {% else %}закрыт{% endif %}
+    </p>
     <p class="links small">
       <a href="/object/{{ row.object.id }}/{{ year }}/{{ month }}">Показания</a>
       <a href="/print/object/{{ row.object.id }}/{{ year }}/{{ month }}">Печать</a>
     </p>
+    <form method="post" action="/object/{{ row.object.id }}/{{ year }}/{{ month }}/next" class="inline">
+      <button type="submit" class="link small">Создать {{ next_month_title }}</button>
+    </form>
     {% if row.periods %}
     <p class="muted small">
       {% for p in row.periods %}<a href="/object/{{ row.object.id }}/{{ p[0] }}/{{ p[1] }}">{{ "%02d"|format(p[1]) }}.{{ p[0] }}</a>{% if not loop.last %} · {% endif %}{% endfor %}

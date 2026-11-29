@@ -11,7 +11,12 @@
       </select>
     </label>
     <label>Год <input name="year" inputmode="numeric" value="{{ today[:4] }}" required></label>
-    <label>Месяц <input name="month" inputmode="numeric" placeholder="11" maxlength="2"></label>
+    <label>Месяц
+      <select name="month">
+        <option value="">—</option>
+        {% for m in months %}<option value="{{ m }}" {% if filter_month == m %}selected{% endif %}>{{ "%02d"|format(m) }}</option>{% endfor %}
+      </select>
+    </label>
     <label>Дата <input name="paid_on" type="date" value="{{ today }}"></label>
     <label>Сумма <input name="amount" inputmode="decimal" required></label>
     <label>Способ <input name="method" value="ВТБ"></label>
@@ -21,7 +26,30 @@
 </section>
 
 <section class="card">
-  <h2>Последние оплаты</h2>
+  <h2>Список</h2>
+  <form method="get" action="/payments" class="grid-form">
+    <label>Объект
+      <select name="object_id">
+        <option value="">все</option>
+        {% for obj in objects %}<option value="{{ obj.id }}" {% if filter_object == obj.id %}selected{% endif %}>{{ obj.title }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Год <input name="year" inputmode="numeric" value="{{ filter_year or '' }}"></label>
+    <label>Месяц
+      <select name="month">
+        <option value="">все</option>
+        {% for m in months %}<option value="{{ m }}" {% if filter_month == m %}selected{% endif %}>{{ "%02d"|format(m) }}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit">Показать</button>
+    <a class="button secondary" href="/payments">Сбросить</a>
+  </form>
+  {% if remaining is not none %}
+  <p class="small">
+    Начислено {{ charged|money }} · оплачено за период {{ (charged - remaining)|money }} ·
+    <strong>осталось {{ remaining|money }}</strong>
+  </p>
+  {% endif %}
   <div class="table-scroll">
     <table class="grid">
       <thead><tr><th>Дата</th><th>Объект</th><th>Период</th><th>Сумма</th><th>Способ</th><th></th></tr></thead>
@@ -31,18 +59,26 @@
           <td>{{ payment.paid_on.strftime("%d.%m.%Y") if payment.paid_on else "—" }}</td>
           <td>{{ titles.get(payment.object_id, payment.object_id) }}</td>
           <td>{{ "%02d"|format(payment.month) if payment.month else "—" }}.{{ payment.year }}</td>
-          <td class="right">{{ fmt(payment.amount) }}</td>
+          <td class="right">{{ payment.amount|money }}</td>
           <td>{{ payment.method }}</td>
           <td>
-            <form method="post" action="/payments/{{ payment.id }}/delete" class="inline">
+            <form method="post" action="/payments/{{ payment.id }}/delete" class="inline"
+                  data-confirm="Удалить оплату?">
               <button type="submit" class="link danger">удалить</button>
             </form>
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="6" class="muted">Оплат пока нет.</td></tr>
+        <tr><td colspan="6" class="muted">Оплат нет.</td></tr>
         {% endfor %}
       </tbody>
+      <tfoot>
+        <tr>
+          <th colspan="3">Показано {{ payments|length }}</th>
+          <th class="right">{{ total_paid|money }}</th>
+          <th colspan="2"></th>
+        </tr>
+      </tfoot>
     </table>
   </div>
 </section>

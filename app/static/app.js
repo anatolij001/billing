@@ -70,6 +70,25 @@ document.addEventListener("change", (event) => {
   }
 });
 
+document.addEventListener("submit", (event) => {
+  const message = event.target.dataset ? event.target.dataset.confirm : null;
+  if (message && !window.confirm(message)) {
+    event.preventDefault();
+  }
+});
+
 document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll('select[name^="bank-"]').forEach(toggleCustomBank);
+  const fillPrev = document.getElementById("fill-prev");
+  if (fillPrev) {
+    fillPrev.addEventListener("click", () => {
+      document.querySelectorAll("tr[data-calc]").forEach((row) => {
+        const input = row.querySelector('input[name^="prev-"]');
+        if (input && input.dataset.expected && !input.value.trim()) {
+          input.value = input.dataset.expected;
+        }
+        recalcRow(row);
+      });
+    });
+  }
 });

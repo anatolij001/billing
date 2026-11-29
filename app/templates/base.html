@@ -23,8 +23,7 @@
     {% if user.role == "admin" %}<a href="/admin/banks">Банки</a>{% endif %}
     {% if user.role == "admin" %}<a href="/checks/readings">Проверки</a>{% endif %}
     <a href="/journal">Журнал</a>
-  </nav>
-  <form method="post" action="/logout" class="logout">
+  </nav><form method="post" action="/logout" class="logout">
     <button type="submit" class="link">{{ user.login }} · выйти</button>
   </form>
   {% endif %}

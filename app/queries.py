@@ -123,12 +123,17 @@ def payments_for(
     return list(session.exec(statement.order_by(Payment.paid_on, Payment.id)))
 
 
-def taxes_by_year(session: Session) -> list[tuple[int, list[Tax]]]:
+def taxes_by_year(session: Session) -> list[tuple[int, list[Tax], dict[str, Decimal]]]:
     rows = list(session.exec(select(Tax).order_by(Tax.year.desc(), Tax.id)))
     grouped: dict[int, list[Tax]] = {}
     for row in rows:
         grouped.setdefault(row.year, []).append(row)
-    return sorted(grouped.items(), reverse=True)
+    result = []
+    for year, items in sorted(grouped.items(), reverse=True):
+        accrued = sum((item.accrued for item in items if item.accrued is not None), Decimal())
+        paid = sum((item.paid for item in items if item.paid is not None), Decimal())
+        result.append((year, items, {"accrued": accrued, "paid": paid, "rest": accrued - paid}))
+    return result
 
 
 def objects_with_data(

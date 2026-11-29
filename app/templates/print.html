@@ -10,13 +10,13 @@
 {% for block in blocks %}
 <section class="print-block">
   <h2>Коммуналка за {{ month_title }} {{ year }} г.</h2>
-  <p class="print-payer">{{ block.payer }}{% if block.address %}, {{ block.address }}{% endif %}</p>
+  <p class="print-payer">{{ block.payer }}</p>
   {% if block.payment_line %}<p class="print-paid">{{ block.payment_line }}</p>{% endif %}
   <table class="print-table">
     <thead>
       <tr>
         <th>Услуга</th><th>МЕСЯЦ</th><th>ГОД</th><th>Пред</th><th>Тек</th>
-        <th>Расход</th><th>Тариф</th><th>Сумма</th>
+        <th>Расход</th><th>Тариф</th><th>Сумма</th><th>Оплачено</th><th>Банк</th><th>Квитанция</th>
       </tr>
     </thead>
     <tbody>
@@ -30,11 +30,15 @@
         <td class="right">{{ accrual.consumption|qty }}</td>
         <td class="right">{{ accrual.rate|rate }}</td>
         <td class="right">{{ accrual.amount|sum }}</td>
+        <td class="right">{{ accrual.paid|sum }}</td>
+        <td>{{ accrual.bank or "—" }}</td>
+        <td class="center">{{ "да" if accrual.receipt else "—" }}</td>
       </tr>
       {% endfor %}
       <tr class="print-total">
         <td colspan="7">ИТОГО</td>
         <td class="right">{{ block.total|sum }}</td>
+        <td colspan="3"></td>
       </tr>
     </tbody>
   </table>

@@ -18,6 +18,7 @@ from app.queries import (
     active_banks,
     latest_period,
     object_periods,
+    payments_for,
     period_accruals,
     period_rows,
     period_total,
@@ -77,13 +78,21 @@ def dashboard(
 ):
     if year is None or month is None or not 1 <= month <= 12:
         year, month = latest_period(session)
+    prev_year, prev_month = _previous_period(year, month)
+    next_year, next_month = _next_period(year, month)
     rows = []
     for obj in available_objects(session, user):
         periods = object_periods(session, obj.id)
+        charged = period_total(session, obj.id, year, month)
+        paid = sum(
+            (payment.amount for payment in payments_for(session, obj.id, year, month)), Decimal()
+        )
         rows.append(
             {
                 "object": obj,
-                "total": period_total(session, obj.id, year, month),
+                "total": charged,
+                "paid": paid,
+                "debt": charged - paid,
                 "periods": periods[:6],
                 "has_data": bool(periods),
             }
@@ -97,6 +106,11 @@ def dashboard(
             "year": year,
             "month": month,
             "month_title": month_title(month),
+            "prev_year": prev_year,
+            "prev_month": prev_month,
+            "next_year": next_year,
+            "next_month": next_month,
+            "next_month_title": month_title(next_month),
             "fmt": _fmt,
         },
     )
@@ -118,6 +132,7 @@ def period_page(
     prev_year, prev_month = _previous_period(year, month)
     next_year, next_month = _next_period(year, month)
     rows = []
+    earlier = previous_accruals(session, obj.id, year, month)
     for service, accrual in period_rows(session, obj.id, year, month):
         computed = calc_amount(
             calc_consumption(
@@ -127,12 +142,14 @@ def period_page(
             accrual.debt if accrual else None,
             accrual.penalty if accrual else None,
         )
+        previous = earlier.get(service.id)
         rows.append(
             {
                 "id": service.id,
                 "title": service.title,
                 "prev": accrual.prev if accrual else None,
                 "cur": accrual.cur if accrual else None,
+                "prev_expected": previous.cur if previous else None,
                 "rate": accrual.rate if accrual else None,
                 "debt": accrual.debt if accrual else None,
                 "penalty": accrual.penalty if accrual else None,
@@ -151,6 +168,10 @@ def period_page(
                 ),
             }
         )
+    charged = period_total(session, obj.id, year, month)
+    paid_total = sum(
+        (payment.amount for payment in payments_for(session, obj.id, year, month)), Decimal()
+    )
     return request.app.state.templates.TemplateResponse(
         request,
         "period.html",
@@ -161,7 +182,9 @@ def period_page(
             "year": year,
             "month": month,
             "month_title": month_title(month),
-            "total": period_total(session, obj.id, year, month),
+            "total": charged,
+            "paid_total": paid_total,
+            "debt": charged - paid_total,
             "saved": saved,
             "prev_year": prev_year,
             "prev_month": prev_month,
@@ -318,13 +341,34 @@ def readings_check(
 @router.get("/payments", response_class=HTMLResponse)
 def payments_page(
     request: Request,
+    object_id: int | None = None,
+    year: int | None = None,
+    month: int | None = None,
     user: User = Depends(require_admin),
     session: Session = Depends(get_session),
 ):
     objects = available_objects(session, user)
     titles = {obj.id: obj.title for obj in objects}
-    statement = select(Payment).order_by(Payment.created_at.desc()).limit(100)
-    payments = list(session.exec(statement))
+    statement = select(Payment).order_by(Payment.created_at.desc())
+    if object_id:
+        statement = statement.where(Payment.object_id == object_id)
+    if year:
+        statement = statement.where(Payment.year == year)
+    if month:
+        statement = statement.where(Payment.month == month)
+    payments = list(session.exec(statement.limit(200)))
+    total_paid = sum((payment.amount for payment in payments), Decimal())
+
+    remaining = None
+    charged = None
+    if object_id and year and month and 1 <= month <= 12:
+        charged = period_total(session, object_id, year, month)
+        period_paid = sum(
+            (payment.amount for payment in payments_for(session, object_id, year, month)),
+            Decimal(),
+        )
+        remaining = charged - period_paid
+
     return request.app.state.templates.TemplateResponse(
         request,
         "payments.html",
@@ -335,6 +379,13 @@ def payments_page(
             "titles": titles,
             "fmt": _fmt,
             "today": date.today().isoformat(),
+            "filter_object": object_id,
+            "filter_year": year,
+            "filter_month": month,
+            "total_paid": total_paid,
+            "charged": charged,
+            "remaining": remaining,
+            "months": range(1, 13),
         },
     )
 
@@ -355,6 +406,14 @@ def create_payment(
     value = to_decimal(amount)
     if value is None:
         raise HTTPException(status_code=400, detail="Сумма не число")
+    month_value = None
+    if month.strip():
+        try:
+            month_value = int(month)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Месяц — число 1..12") from exc
+        if not 1 <= month_value <= 12:
+            raise HTTPException(status_code=400, detail="Месяц — число 1..12")
     paid_date = None
     if paid_on.strip():
         try:
@@ -364,7 +423,7 @@ def create_payment(
     payment = Payment(
         object_id=obj.id,
         year=year,
-        month=int(month) if month.strip() else None,
+        month=month_value,
         paid_on=paid_date,
         amount=money(value),
         method=method.strip()[:100],
@@ -485,15 +544,51 @@ def toggle_bank(
 @router.get("/journal", response_class=HTMLResponse)
 def journal_page(
     request: Request,
+    action: str = "",
+    login: str = "",
+    page: int = 1,
     user: User = Depends(require_admin),
     session: Session = Depends(get_session),
 ):
+    from sqlalchemy import func
+
     from app.models import AuditLog
 
-    statement = select(AuditLog).order_by(AuditLog.id.desc()).limit(200)
-    entries = list(session.exec(statement))
+    per_page = 50
+    page = max(page, 1)
+    filters = []
+    if action:
+        filters.append(AuditLog.action == action)
+    if login:
+        filters.append(AuditLog.login == login)
+
+    total_statement = select(func.count()).select_from(AuditLog)
+    for condition in filters:
+        total_statement = total_statement.where(condition)
+    total = int(session.exec(total_statement).one())
+
+    statement = select(AuditLog).order_by(AuditLog.id.desc())
+    for condition in filters:
+        statement = statement.where(condition)
+    entries = list(session.exec(statement.offset((page - 1) * per_page).limit(per_page)))
+
+    actions = sorted(row for row in session.exec(select(AuditLog.action).distinct()) if row)
+    logins = sorted(row for row in session.exec(select(AuditLog.login).distinct()) if row)
+
     return request.app.state.templates.TemplateResponse(
-        request, "journal.html", {"user": user, "entries": entries}
+        request,
+        "journal.html",
+        {
+            "user": user,
+            "entries": entries,
+            "actions": actions,
+            "logins": logins,
+            "filter_action": action,
+            "filter_login": login,
+            "page": page,
+            "pages": max((total + per_page - 1) // per_page, 1),
+            "total": total,
+        },
     )
 
 

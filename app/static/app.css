@@ -120,6 +120,13 @@ table.grid td.override { min-width: 8rem; }
 table.grid td.override input.cell { width: 5.5rem; margin-top: .25rem; }
 
 .hidden { display: none !important; }
+p.summary { margin: -.25rem 0 .75rem; }
+.month-nav { display: flex; align-items: center; gap: .75rem; margin-bottom: .75rem; }
+.month-nav h1 { margin: 0; }
+.month-nav .button { padding: .35rem .7rem; }
+.pager { display: flex; gap: 1.25rem; margin: .75rem 0 1.5rem; }
+.actions-cell { white-space: nowrap; }
+.actions-cell form { margin-left: .5rem; }
 
 /* Таблица периода: двухуровневая шапка и компактные поля */
 table.grid.period th,
@@ -140,7 +147,68 @@ table.grid.period td.amount:has(input[type="checkbox"]:checked) span[id^="amt-"]
   display: none;
 }
 
-/* Телефон: таблица превращается в карточки услуг, без прокрутки влево-вправо */
+/* Мобильная шапка: одна строка с горизонтальной прокруткой вместо трёх */
+@media (max-width: 760px) {
+  .top {
+    flex-wrap: nowrap;
+    gap: .5rem;
+    padding: .5rem .75rem;
+    align-items: center;
+  }
+  .top .brand { font-size: 1rem; }
+  .nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    font-size: .9rem;
+    gap: .75rem;
+    white-space: nowrap;
+  }
+  .nav::-webkit-scrollbar { display: none; }
+  .logout { flex: 0 0 auto; }
+  .logout .link { font-size: .85rem; }
+}
+
+/* Панель действий периода: на телефоне закреплена снизу */
+.action-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  align-items: center;
+  padding: .6rem .8rem;
+  margin: .75rem -1rem -1rem;
+  background: rgba(246, 248, 247, .97);
+  border-top: 1px solid var(--line);
+}
+.action-bar .muted { flex: 1 1 100%; }
+
+@media (max-width: 760px) {
+  .action-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    padding: .35rem .6rem calc(.35rem + env(safe-area-inset-bottom));
+    gap: .4rem;
+    background: #f6f8f7;
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, .10);
+  }
+  .action-bar .muted { display: none; }
+  .action-bar button,
+  .action-bar .button {
+    flex: 1 1 0;
+    padding: .5rem .4rem;
+    font-size: .9rem;
+    white-space: nowrap;
+  }
+  body:has(.action-bar) main.wrap { padding-bottom: 6.5rem; }
+}
+
 @media (max-width: 760px) {
   table.grid.period thead { display: none; }
   table.grid.period,
@@ -188,12 +256,13 @@ table.grid.period td.amount:has(input[type="checkbox"]:checked) span[id^="amt-"]
 .print-block h2 { font-size: 1.1rem; margin: 0 0 .3rem; text-transform: none; }
 .print-payer { margin: 0 0 .2rem; }
 .print-paid { margin: 0 0 .6rem; }
-table.print-table { width: 100%; border-collapse: collapse; font-size: 10pt; }
+table.print-table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
 table.print-table th, table.print-table td {
   border: 1px solid #444;
   padding: 2px 4px;
   text-align: left;
 }
+table.print-table .center { text-align: center; }
 table.print-table thead th { background: #eee; }
 table.print-table tr.print-total td { font-weight: 700; }
 

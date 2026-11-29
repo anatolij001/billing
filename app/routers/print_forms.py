@@ -48,10 +48,13 @@ def _block(
     month: int,
 ) -> dict:
     total = sum((accrual.amount for _, accrual in rows if accrual.amount is not None), Decimal())
+    payer = obj.payer_line or obj.title
+    address = obj.address.strip()
+    if address and address.lower() not in payer.lower():
+        payer = f"{payer}, {address}"
     return {
         "object": obj,
-        "payer": obj.payer_line or obj.title,
-        "address": obj.address,
+        "payer": payer,
         "rows": rows,
         "total": total,
         "payment_line": _payment_line(session, obj, year, month),

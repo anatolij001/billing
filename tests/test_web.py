@@ -266,6 +266,142 @@ def test_readings_check_forbidden_for_owner(owner_client):
     assert owner_client.get("/checks/readings").status_code == 403
 
 
+def test_dashboard_month_navigation_and_debt(admin_client, objects, accrual, session):
+    import html as html_lib
+
+    from app.models import Payment
+
+    first, _, _ = objects
+    session.add(
+        Payment(
+            object_id=first.id,
+            year=2025,
+            month=1,
+            paid_on=date(2025, 2, 10),
+            amount=Decimal("500.00"),
+            method="ВТБ",
+        )
+    )
+    session.commit()
+
+    page = admin_client.get("/?year=2025&month=1")
+    assert page.status_code == 200
+    text = html_lib.unescape(page.text)
+    assert "оплачено 500,00" in text
+    assert "долг 244,42" in text
+    assert "/?year=2024&month=12" in text
+    assert "/?year=2025&month=2" in text
+
+
+def test_taxes_totals_and_edit(admin_client, session):
+    from app.models import Tax
+
+    admin_client.post(
+        "/taxes",
+        data={
+            "year": "2026",
+            "payer": "Тест",
+            "object_title": "Объект",
+            "accrued": "1000",
+            "paid": "400",
+        },
+        follow_redirects=False,
+    )
+    page = admin_client.get("/taxes")
+    assert "ИТОГО за 2026" in page.text
+    assert "остаток 600,00" in page.text
+
+    tax = session.exec(select(Tax)).one()
+    admin_client.post(
+        f"/taxes/{tax.id}",
+        data={
+            "year": "2026",
+            "payer": "Тест",
+            "object_title": "Объект",
+            "accrued": "1000",
+            "paid": "900",
+        },
+        follow_redirects=False,
+    )
+    session.expire_all()
+    assert session.get(Tax, tax.id).paid == Decimal("900.00")
+
+    edit_page = admin_client.get(f"/taxes?edit={tax.id}")
+    assert 'value="900,00"' in edit_page.text
+    assert "Изменить запись" in edit_page.text
+
+
+def test_payments_filter_and_remaining(admin_client, objects, accrual, session):
+    from app.models import Payment
+
+    first, _, _ = objects
+    session.add(
+        Payment(
+            object_id=first.id,
+            year=2025,
+            month=1,
+            paid_on=date(2025, 2, 10),
+            amount=Decimal("500.00"),
+            method="ВТБ",
+        )
+    )
+    session.commit()
+
+    page = admin_client.get(f"/payments?object_id={first.id}&year=2025&month=1")
+    assert page.status_code == 200
+    assert "осталось 244,42" in page.text
+    assert "500,00" in page.text
+
+
+def test_payment_rejects_bad_month(admin_client, objects):
+    first, _, _ = objects
+    response = admin_client.post(
+        "/payments",
+        data={"object_id": first.id, "year": 2025, "month": "13", "amount": "10"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 400
+
+
+def test_journal_filters_and_pagination(admin_client, session):
+    from app.models import AuditLog
+
+    for index in range(60):
+        session.add(
+            AuditLog(login="u1", action="save_period", entity="accrual", entity_id=str(index))
+        )
+    session.add(AuditLog(login="u2", action="zero_special", entity="user"))
+    session.commit()
+
+    page = admin_client.get("/journal?action=zero_special")
+    assert "Записей: 1" in page.text
+
+    first_page = admin_client.get("/journal")
+    assert "страница 1 из 2" in first_page.text
+    second_page = admin_client.get("/journal?page=2")
+    assert "страница 2 из 2" in second_page.text
+
+
+def test_period_summary_and_fill_prev(admin_client, objects, accrual):
+    first, _, _ = objects
+    page = admin_client.get(f"/object/{first.id}/2025/1").text
+    assert "Начислено" in page and "долг" in page
+    assert "data-expected=" in page
+    assert 'id="fill-prev"' in page
+
+
+def test_print_marks_columns_and_no_duplicate_address(admin_client, objects, accrual, session):
+    first, _, _ = objects
+    first.address = "ул. Тестовая 1"  # уже есть в payer_line
+    session.add(first)
+    session.commit()
+
+    page = admin_client.get("/print/2025/1").text
+    for column in ("Оплачено", "Банк", "Квитанция"):
+        assert column in page
+    assert page.count("ул. Тестовая 1") == 1
+
+
 def test_period_page_formats_numbers_like_ods(admin_client, objects, accrual):
     first, _, _ = objects
     page = admin_client.get(f"/object/{first.id}/2025/1").text

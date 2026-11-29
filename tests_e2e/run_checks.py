@@ -34,9 +34,11 @@ def check(name: str, condition: bool, detail: str = "") -> None:
 
 def seed(database: Path) -> tuple[int, int]:
     sys.path.insert(0, str(ROOT))
+    from datetime import date
+
     from sqlmodel import Session, SQLModel, create_engine
 
-    from app.models import Accrual, Bank, BillingObject, Service, User
+    from app.models import Accrual, Bank, BillingObject, Payment, Service, User
     from app.security import hash_password
 
     engine = create_engine(f"sqlite:///{database}")
@@ -90,6 +92,16 @@ def seed(database: Path) -> tuple[int, int]:
                 amount=Decimal("110.64"),
             )
         )
+        session.add(
+            Payment(
+                object_id=obj.id,
+                year=2026,
+                month=11,
+                paid_on=date(2026, 12, 10),
+                amount=Decimal("200.00"),
+                method="ВТБ",
+            )
+        )
         session.commit()
         return obj.id, light.id
 
@@ -125,6 +137,11 @@ def main() -> int:
             page.wait_for_url(f"{BASE}/")
             check("вход под админом", page.url.rstrip("/") == BASE, page.url)
 
+            page.click('a[aria-label="Следующий месяц"]')
+            page.wait_for_load_state()
+            check("сводка переключает месяц", "month=" in page.url, page.url)
+            page.goto(f"{BASE}/")
+
             page.goto(f"{BASE}/object/{object_id}/2026/11")
             cons_before = page.inner_text(f"#cons-{service_id}")
             page.fill(f'input[name="cur-{service_id}"]', "123")
@@ -151,11 +168,11 @@ def main() -> int:
             )
             page.screenshot(path=str(ARTIFACTS / "period-desktop.png"), full_page=True)
 
-            page.click('button:has-text("Сохранить период")')
+            page.click('button[form="period-form"]')
             page.wait_for_selector(".ok", timeout=5000)
             check("период сохраняется", True)
 
-            page.click('form[action$="/next"] button')
+            page.click('button[form="next-form"]')
             page.wait_for_url(f"**/object/{object_id}/2026/12")
             check("кнопка создаёт следующий период", page.url.endswith("/2026/12"), page.url)
             prev_value = page.input_value(f'input[name="prev-{service_id}"]').replace(" ", "")
@@ -167,7 +184,7 @@ def main() -> int:
                 page.is_visible(f'input[name="bank_new-{service_id}"]'),
             )
             page.fill(f'input[name="bank_new-{service_id}"]', "Т-Банк")
-            page.click('button:has-text("Сохранить период")')
+            page.click('button[form="period-form"]')
             page.wait_for_selector(".ok", timeout=5000)
             page.reload()
             options = page.eval_on_selector_all(
@@ -177,6 +194,12 @@ def main() -> int:
 
             page.goto(f"{BASE}/")
             page.wait_for_timeout(1000)
+            dialogs: list[str] = []
+            page.on("dialog", lambda dialog: (dialogs.append(dialog.message), dialog.dismiss()))
+            page.goto(f"{BASE}/payments")
+            page.click('form[action$="/delete"] button')
+            page.wait_for_timeout(500)
+            check("удаление требует подтверждения", bool(dialogs), str(dialogs[:1]))
             registered = page.evaluate(
                 "async () => { const r = await navigator.serviceWorker.getRegistration();"
                 " return !!r; }"
@@ -215,6 +238,19 @@ def main() -> int:
                 sizes["scroll"] <= sizes["inner"] + 1,
                 str(sizes),
             )
+            bar = mobile_page.eval_on_selector(
+                ".action-bar",
+                "el => { const r = el.getBoundingClientRect();"
+                " const s = getComputedStyle(el);"
+                " return {position: s.position, bottom: Math.round(r.bottom),"
+                " height: Math.round(r.height), inner: window.innerHeight}; }",
+            )
+            check(
+                "панель действий закреплена снизу",
+                bar["position"] == "fixed" and abs(bar["bottom"] - bar["inner"]) <= 2,
+                str(bar),
+            )
+            check("панель действий не выше 140 px", bar["height"] <= 140, str(bar))
             mobile_page.screenshot(
                 path=str(ARTIFACTS / "period-mobile.png"), full_page=True
             )

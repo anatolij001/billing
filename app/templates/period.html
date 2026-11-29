@@ -7,9 +7,10 @@
 </nav>
 <h1>{{ object.title }}</h1>
 <p class="muted">{{ month_title }} {{ year }}{% if object.address %} · {{ object.address }}{% endif %}</p>
+<p class="muted small summary">Начислено {{ total|money }} ₽ · оплачено {{ paid_total|money }} ₽ · долг {{ debt|money }} ₽</p>
 {% if saved %}<p class="ok">Сохранено.</p>{% endif %}
 
-<form method="post" action="/object/{{ object.id }}/{{ year }}/{{ month }}">
+<form id="period-form" method="post" action="/object/{{ object.id }}/{{ year }}/{{ month }}">
   <div class="table-scroll">
     <table class="grid period">
       <thead>
@@ -42,7 +43,8 @@
             <input type="hidden" name="service_id" value="{{ row.id }}">
           </td>
           <td data-label="Пред">
-            <input class="cell" name="prev-{{ row.id }}" inputmode="decimal" value="{{ row.prev|iqty }}">
+            <input class="cell" name="prev-{{ row.id }}" inputmode="decimal"
+                   value="{{ row.prev|iqty }}" data-expected="{{ row.prev_expected|iqty }}">
           </td>
           <td data-label="Тек">
             <input class="cell" name="cur-{{ row.id }}" inputmode="decimal" value="{{ row.cur|iqty }}">
@@ -106,16 +108,17 @@
       </tfoot>
     </table>
   </div>
-  <p class="actions">
-    <button type="submit">Сохранить период</button>
-    <a class="button secondary" href="/print/object/{{ object.id }}/{{ year }}/{{ month }}">Печать</a>
-  </p>
 </form>
 
-<form method="post" action="/object/{{ object.id }}/{{ year }}/{{ month }}/next" class="actions">
-  <button type="submit" class="secondary">Создать период {{ next_month_title }} {{ next_year }}</button>
-  <span class="muted small">возьмёт текущие показания как предыдущие</span>
-</form>
+<form id="next-form" method="post" action="/object/{{ object.id }}/{{ year }}/{{ month }}/next"></form>
+
+<div class="action-bar">
+  <button type="submit" form="period-form">Сохранить</button>
+  <a class="button secondary" href="/print/object/{{ object.id }}/{{ year }}/{{ month }}">Печать</a>
+  <button type="submit" form="next-form" class="secondary">Создать {{ next_month_title }} {{ next_year }}</button>
+  <button type="button" class="secondary" id="fill-prev">Заполнить Пред</button>
+  <span class="muted small">«Создать» возьмёт текущие показания как предыдущие; «Заполнить» — из прошлого месяца</span>
+</div>
 
 {% if periods %}
 <p class="muted small">Периоды:

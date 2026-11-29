@@ -3,20 +3,21 @@
 {% block content %}
 <h1>Налоги</h1>
 <section class="card">
-  <h2>Добавить запись</h2>
-  <form method="post" action="/taxes" class="grid-form">
-    <label>Год <input name="year" inputmode="numeric" value="{{ today[:4] }}" required></label>
-    <label>Плательщик <input name="payer"></label>
-    <label>Объект <input name="object_title"></label>
-    <label>Начислено <input name="accrued" inputmode="decimal"></label>
-    <label>Оплачено <input name="paid" inputmode="decimal"></label>
-    <label>Дата оплаты <input name="paid_on" type="date"></label>
-    <label class="wide">Примечание <input name="note"></label>
-    <button type="submit">Записать</button>
+  <h2>{{ "Изменить запись" if edit_tax else "Добавить запись" }}</h2>
+  <form method="post" action="{{ '/taxes/' ~ edit_tax.id if edit_tax else '/taxes' }}" class="grid-form">
+    <label>Год <input name="year" inputmode="numeric" value="{{ edit_tax.year if edit_tax else today[:4] }}" required></label>
+    <label>Плательщик <input name="payer" value="{{ edit_tax.payer if edit_tax else '' }}"></label>
+    <label>Объект <input name="object_title" value="{{ edit_tax.object_title if edit_tax else '' }}"></label>
+    <label>Начислено <input name="accrued" inputmode="decimal" value="{{ edit_tax.accrued|imoney if edit_tax else '' }}"></label>
+    <label>Оплачено <input name="paid" inputmode="decimal" value="{{ edit_tax.paid|imoney if edit_tax else '' }}"></label>
+    <label>Дата оплаты <input name="paid_on" type="date" value="{{ edit_tax.paid_on.isoformat() if edit_tax and edit_tax.paid_on else '' }}"></label>
+    <label class="wide">Примечание <input name="note" value="{{ edit_tax.note if edit_tax else '' }}"></label>
+    <button type="submit">{{ "Сохранить" if edit_tax else "Записать" }}</button>
+    {% if edit_tax %}<a class="button secondary" href="/taxes">Отмена</a>{% endif %}
   </form>
 </section>
 
-{% for year, items in groups %}
+{% for year, items, totals in groups %}
 <section class="card">
   <h2>{{ year }}</h2>
   <div class="table-scroll">
@@ -27,18 +28,28 @@
         <tr>
           <td>{{ tax.payer }}</td>
           <td>{{ tax.object_title }}</td>
-          <td class="right">{{ fmt(tax.accrued) }}</td>
-          <td class="right">{{ fmt(tax.paid) }}</td>
+          <td class="right">{{ tax.accrued|money }}</td>
+          <td class="right">{{ tax.paid|money }}</td>
           <td>{{ tax.paid_on.strftime("%d.%m.%Y") if tax.paid_on else "—" }}</td>
           <td class="muted small">{{ tax.note }}</td>
-          <td>
-            <form method="post" action="/taxes/{{ tax.id }}/delete" class="inline">
+          <td class="actions-cell">
+            <a class="small" href="/taxes?edit={{ tax.id }}">изменить</a>
+            <form method="post" action="/taxes/{{ tax.id }}/delete" class="inline"
+                  data-confirm="Удалить запись?">
               <button type="submit" class="link danger">удалить</button>
             </form>
           </td>
         </tr>
         {% endfor %}
       </tbody>
+      <tfoot>
+        <tr>
+          <th colspan="2">ИТОГО за {{ year }}</th>
+          <th class="right">{{ totals.accrued|money }}</th>
+          <th class="right">{{ totals.paid|money }}</th>
+          <th colspan="3">остаток {{ totals.rest|money }}</th>
+        </tr>
+      </tfoot>
     </table>
   </div>
 </section>
