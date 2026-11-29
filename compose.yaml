@@ -6,6 +6,8 @@ services:
     env_file: .env
     environment:
       BILLING_ENVIRONMENT: prod
+      # Пароль для scripts.create_user; на Pi лежит в .env как BILLING_ADMIN_PASSWORD.
+      BILLING_NEW_PASSWORD: ${BILLING_ADMIN_PASSWORD:-}
     ports:
       - "10.8.0.2:8230:8000"
     networks:
