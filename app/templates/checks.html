@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Проверка показаний{% endblock %}
+{% block content %}
+<h1>Проверка показаний</h1>
+<p class="muted small">
+  «Пред» периода должен совпадать с «Тек» предыдущего периода той же услуги.
+  Расхождения ниже — это либо замена счётчика, либо ошибка ввода.
+</p>
+{% if not rows %}
+<p class="ok">Расхождений нет: цепочка показаний сходится во всех таблицах.</p>
+{% else %}
+<div class="table-scroll">
+  <table class="grid">
+    <thead>
+      <tr><th>Объект</th><th>Услуга</th><th>Период</th><th>Пред</th><th>Тек прошлого</th><th>Прошлый период</th></tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>{{ row.object }}</td>
+        <td>{{ row.service }}</td>
+        <td>{{ "%02d"|format(row.month) }}.{{ row.year }}</td>
+        <td class="right">{{ fmt(row.prev) }}</td>
+        <td class="right">{{ fmt(row.expected) }}</td>
+        <td>{{ "%02d"|format(row.prev_month) }}.{{ row.prev_year }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="muted small">Всего расхождений: {{ rows|length }}</p>
+{% endif %}
+{% endblock %}

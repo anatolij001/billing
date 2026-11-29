@@ -42,13 +42,16 @@ def test_total_and_format():
 
 
 def test_quantity_and_rate_format_like_ods():
-    """В исходной таблице: показания/расход — без лишних нулей, тариф — до 4 знаков."""
+    """Показания и расход — с разрядами, до 3 знаков; тариф — до 4."""
     assert fmt_qty(Decimal("114")) == "114"
+    assert fmt_qty(Decimal("12345.678")) == "12 345,678"
     assert fmt_qty(Decimal("12.300")) == "12,3"
     assert fmt_qty(Decimal("12.3456")) == "12,346"
     assert fmt_qty(Decimal("0")) == "0"
+    assert fmt_qty(Decimal("1234567")) == "1 234 567"
     assert fmt_qty(None) == "—"
 
     assert fmt_rate(Decimal("6.53")) == "6,53"
     assert fmt_rate(Decimal("6.534567")) == "6,5346"
     assert fmt_rate(Decimal("7")) == "7"
+    assert fmt_rate(Decimal("1234.5")) == "1 234,5"

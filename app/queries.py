@@ -28,6 +28,51 @@ def period_accruals(
     return {accrual.service_id: accrual for accrual in session.exec(statement)}
 
 
+def previous_accruals(
+    session: Session, object_id: int, year: int, month: int
+) -> dict[int, Accrual]:
+    prev_year, prev_month = (year - 1, 12) if month == 1 else (year, month - 1)
+    return period_accruals(session, object_id, prev_year, prev_month)
+
+
+def readings_mismatches(session: Session, tolerance: Decimal = Decimal("0.0005")) -> list[dict]:
+    """Где «Пред» периода не равен «Тек» предыдущего периода (по каждой услуге)."""
+    result: list[dict] = []
+    objects = session.exec(
+        select(BillingObject).order_by(BillingObject.sort_order, BillingObject.id)
+    )
+    for obj in objects:
+        titles = {service.id: service.title for service in object_services(session, obj.id)}
+        statement = (
+            select(Accrual)
+            .where(Accrual.object_id == obj.id)
+            .order_by(Accrual.service_id, Accrual.year, Accrual.month)
+        )
+        previous: dict[int, Accrual] = {}
+        for accrual in session.exec(statement):
+            earlier = previous.get(accrual.service_id)
+            if (
+                earlier is not None
+                and accrual.prev is not None
+                and earlier.cur is not None
+                and abs(accrual.prev - earlier.cur) > tolerance
+            ):
+                result.append(
+                    {
+                        "object": obj.title,
+                        "service": titles.get(accrual.service_id, ""),
+                        "year": accrual.year,
+                        "month": accrual.month,
+                        "prev": accrual.prev,
+                        "expected": earlier.cur,
+                        "prev_year": earlier.year,
+                        "prev_month": earlier.month,
+                    }
+                )
+            previous[accrual.service_id] = accrual
+    return result
+
+
 def active_banks(session: Session) -> list[Bank]:
     statement = (
         select(Bank)

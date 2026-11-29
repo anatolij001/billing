@@ -9,7 +9,8 @@
 
 ## Стек
 
-- Python 3.13, FastAPI, SQLModel, Alembic, Jinja2 + HTMX (без сборки фронтенда), PWA-манифест
+- Python 3.13, FastAPI, SQLModel, Alembic, Jinja2, локальный JS для мгновенного пересчёта
+  (HTMX убран: пересчёт «Расхода» и «Суммы» идёт в браузере, сервер считает при сохранении), PWA
 - Postgres 17 — существующий кластер `cloud-db` на Pi, отдельная база `billing` и роль `billing`
 - Docker: контейнер в `/srv/billing`, вход `https://billing.sidorov-an.ru` через Caddy на VPS
 - Вход: одна учётная запись админа, пароль argon2. Роли `admin`/`owner` есть в модели, отдельные

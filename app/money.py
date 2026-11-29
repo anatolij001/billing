@@ -85,22 +85,29 @@ def round_rate(value: Decimal | None) -> Decimal | None:
 
 
 def _trim_zeros(text: str) -> str:
-    if "," in text:
-        text = text.rstrip("0").rstrip(",")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
     return "0" if text in {"-0", ""} else text
 
 
+def _grouped(value: Decimal, places: int, keep_zeros: bool) -> str:
+    text = f"{value:,.{places}f}".replace(",", " ")
+    if not keep_zeros:
+        text = _trim_zeros(text)
+    return text.replace(".", ",")
+
+
 def fmt_qty(value: Decimal | None) -> str:
-    """Количество для шаблонов: без лишних нулей, запятая (114 / 12,345)."""
+    """Количество: разряды через пробел, до 3 знаков без лишних нулей (12 345 / 12,345)."""
     rounded = round_qty(value)
     if rounded is None:
         return "—"
-    return _trim_zeros(f"{rounded:f}".replace(".", ","))
+    return _grouped(rounded, 3, keep_zeros=False)
 
 
 def fmt_rate(value: Decimal | None) -> str:
-    """Тариф для шаблонов: до 4 знаков, без разделителя тысяч (6,53)."""
+    """Тариф: разряды через пробел, до 4 знаков (6,53 / 1 234,5678)."""
     rounded = round_rate(value)
     if rounded is None:
         return "—"
-    return _trim_zeros(f"{rounded:f}".replace(".", ","))
+    return _grouped(rounded, 4, keep_zeros=False)

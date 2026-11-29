@@ -34,38 +34,28 @@
         </tr>
       </thead>
       <tbody>
+        {% set bank_names = banks|map(attribute="name")|list %}
         {% for row in rows %}
-        <tr id="row-{{ row.id }}">
+        <tr id="row-{{ row.id }}" data-calc>
           <td class="service" data-label="Услуга">
             {{ row.title }}
             <input type="hidden" name="service_id" value="{{ row.id }}">
           </td>
-          {% for field in ("prev", "cur") %}
-          <td data-label="{{ 'Пред' if field == 'prev' else 'Тек' }}">
-            <input class="cell" name="{{ field }}-{{ row.id }}" inputmode="decimal"
-                   value="{{ row[field]|qty }}"
-                   hx-post="/calc" hx-trigger="change, keyup changed delay:500ms"
-                   hx-include="closest tr" hx-swap="none">
+          <td data-label="Пред">
+            <input class="cell" name="prev-{{ row.id }}" inputmode="decimal" value="{{ row.prev|qty }}">
           </td>
-          {% endfor %}
-          <td data-label="Расход"><span id="cons-{{ row.id }}">{{ row.consumption|qty }}</span></td>
+          <td data-label="Тек">
+            <input class="cell" name="cur-{{ row.id }}" inputmode="decimal" value="{{ row.cur|qty }}">
+          </td>
+          <td class="calc" data-label="Расход"><span id="cons-{{ row.id }}">{{ row.consumption|qty }}</span></td>
           <td data-label="Тариф">
-            <input class="cell" name="rate-{{ row.id }}" inputmode="decimal"
-                   value="{{ row.rate|rate }}"
-                   hx-post="/calc" hx-trigger="change, keyup changed delay:500ms"
-                   hx-include="closest tr" hx-swap="none">
+            <input class="cell" name="rate-{{ row.id }}" inputmode="decimal" value="{{ row.rate|rate }}">
           </td>
           <td data-label="Долг">
-            <input class="cell" name="debt-{{ row.id }}" inputmode="decimal"
-                   value="{{ row.debt|money }}"
-                   hx-post="/calc" hx-trigger="change, keyup changed delay:500ms"
-                   hx-include="closest tr" hx-swap="none">
+            <input class="cell" name="debt-{{ row.id }}" inputmode="decimal" value="{{ row.debt|money }}">
           </td>
           <td data-label="Пеня">
-            <input class="cell" name="penalty-{{ row.id }}" inputmode="decimal"
-                   value="{{ row.penalty|money }}"
-                   hx-post="/calc" hx-trigger="change, keyup changed delay:500ms"
-                   hx-include="closest tr" hx-swap="none">
+            <input class="cell" name="penalty-{{ row.id }}" inputmode="decimal" value="{{ row.penalty|money }}">
           </td>
           <td class="calc amount" data-label="Сумма">
             <span id="amt-{{ row.id }}">{{ row.amount|money }}</span>
@@ -80,8 +70,7 @@
                    value="{{ row.readings_on.isoformat() if row.readings_on else '' }}">
           </td>
           <td data-label="Оплачено">
-            <input class="cell" name="paid-{{ row.id }}" inputmode="decimal"
-                   value="{{ row.paid|money }}">
+            <input class="cell" name="paid-{{ row.id }}" inputmode="decimal" value="{{ row.paid|money }}">
           </td>
           <td data-label="Оплата, дата">
             <input class="cell date" type="date" name="paid_on-{{ row.id }}"
@@ -90,14 +79,15 @@
           <td data-label="Банк">
             <select name="bank-{{ row.id }}">
               <option value="">—</option>
-              {% set names = banks|map(attribute="name")|list %}
-              {% if row.bank and row.bank not in names %}
+              {% if row.bank and row.bank not in bank_names %}
               <option value="{{ row.bank }}" selected>{{ row.bank }}</option>
               {% endif %}
               {% for bank in banks %}
               <option value="{{ bank.name }}" {% if row.bank == bank.name %}selected{% endif %}>{{ bank.name }}</option>
               {% endfor %}
+              <option value="__custom__">Свой…</option>
             </select>
+            <input class="cell tiny hidden" name="bank_new-{{ row.id }}" placeholder="свой банк">
           </td>
           <td data-label="Квитанция">
             <input type="checkbox" name="receipt-{{ row.id }}" {% if row.receipt %}checked{% endif %}>
@@ -120,6 +110,11 @@
     <button type="submit">Сохранить период</button>
     <a class="button secondary" href="/print/object/{{ object.id }}/{{ year }}/{{ month }}">Печать</a>
   </p>
+</form>
+
+<form method="post" action="/object/{{ object.id }}/{{ year }}/{{ month }}/next" class="actions">
+  <button type="submit" class="secondary">Создать период {{ next_month_title }} {{ next_year }}</button>
+  <span class="muted small">возьмёт текущие показания как предыдущие</span>
 </form>
 
 {% if periods %}

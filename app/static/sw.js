@@ -1,8 +1,8 @@
 // Service worker: кешируем только оболочку. Персональные данные не кешируем.
-const VERSION = "billing-v2";
+const VERSION = "billing-v3";
 const SHELL = [
   "/static/app.css",
-  "/static/vendor/htmx.min.js",
+  "/static/app.js",
   "/static/icons/icon-192.png",
   "/static/icons/icon-512.png",
   "/offline",

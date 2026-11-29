@@ -1,6 +1,7 @@
 """Страницы: сводка, ввод периода, оплаты, объекты, журнал."""
 
 from datetime import date
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -12,13 +13,16 @@ from app.models import Accrual, Payment, User, month_title
 from app.money import amount as calc_amount
 from app.money import consumption as calc_consumption
 from app.money import fmt as _fmt
-from app.money import fmt_qty, money, round_qty, round_rate, to_decimal
+from app.money import money, round_qty, round_rate, to_decimal
 from app.queries import (
     active_banks,
     latest_period,
     object_periods,
+    period_accruals,
     period_rows,
     period_total,
+    previous_accruals,
+    readings_mismatches,
 )
 from app.security import available_objects, get_current_user, get_object_for_user, require_admin
 
@@ -31,6 +35,12 @@ def _previous_period(year: int, month: int) -> tuple[int, int]:
     return year, month - 1
 
 
+def _next_period(year: int, month: int) -> tuple[int, int]:
+    if month == 12:
+        return year + 1, 1
+    return year, month + 1
+
+
 def _form_date(value: str | None) -> date | None:
     if not value or not value.strip():
         return None
@@ -38,6 +48,23 @@ def _form_date(value: str | None) -> date | None:
         return date.fromisoformat(value.strip())
     except ValueError:
         return None
+
+
+def _ensure_bank(session: Session, name: str) -> str:
+    """Возвращает название банка, создавая его в справочнике при необходимости."""
+    from app.models import Bank
+
+    clean = (name or "").strip()[:100]
+    if not clean:
+        return ""
+    existing = session.exec(select(Bank).where(Bank.name == clean)).first()
+    if existing is None:
+        session.add(Bank(name=clean, sort_order=1000))
+        session.flush()
+    elif not existing.is_active:
+        existing.is_active = True
+        session.add(existing)
+    return clean
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -89,6 +116,7 @@ def period_page(
     if not 1 <= month <= 12:
         raise HTTPException(status_code=404, detail="Нет такого месяца")
     prev_year, prev_month = _previous_period(year, month)
+    next_year, next_month = _next_period(year, month)
     rows = []
     for service, accrual in period_rows(session, obj.id, year, month):
         computed = calc_amount(
@@ -137,6 +165,9 @@ def period_page(
             "saved": saved,
             "prev_year": prev_year,
             "prev_month": prev_month,
+            "next_year": next_year,
+            "next_month": next_month,
+            "next_month_title": month_title(next_month),
             "periods": object_periods(session, obj.id)[:12],
             "banks": active_banks(session),
             "fmt": _fmt,
@@ -155,7 +186,9 @@ async def save_period(
 ):
     obj = get_object_for_user(session, user, object_id)
     form = await request.form()
+    earlier = previous_accruals(session, obj.id, year, month)
     changed = 0
+    mismatched = 0
     for service, accrual in period_rows(session, obj.id, year, month):
         prefix = str(service.id)
         prev = round_qty(to_decimal(form.get(f"prev-{prefix}")))
@@ -169,7 +202,22 @@ async def save_period(
         readings_on = _form_date(form.get(f"readings_on-{prefix}"))
         paid_on = _form_date(form.get(f"paid_on-{prefix}"))
         bank = str(form.get(f"bank-{prefix}") or "").strip()[:100]
+        bank_new = str(form.get(f"bank_new-{prefix}") or "").strip()
         receipt = form.get(f"receipt-{prefix}") == "on"
+
+        previous = earlier.get(service.id)
+        expected_prev = previous.cur if previous is not None else None
+        if prev is None and expected_prev is not None:
+            prev = expected_prev
+        if (
+            prev is not None
+            and expected_prev is not None
+            and abs(prev - expected_prev) > Decimal("0.0005")
+        ):
+            mismatched += 1
+        if bank == "__custom__" or (not bank and bank_new):
+            bank = _ensure_bank(session, bank_new)
+
         marks = (readings_on, paid_on, bank, paid)
         if (
             all(value is None for value in (prev, cur, rate, debt, penalty))
@@ -206,29 +254,65 @@ async def save_period(
         "save_period",
         "accrual",
         f"{obj.code}/{year}-{month:02d}",
-        {"rows": changed},
+        {"rows": changed, "prev_mismatch": mismatched},
     )
     session.commit()
     return RedirectResponse(f"/object/{obj.id}/{year}/{month}?saved=1", status_code=303)
 
 
-@router.post("/calc", response_class=HTMLResponse)
-async def calc_preview(request: Request, user: User = Depends(get_current_user)):
-    del user
-    form = await request.form()
-    consumption = calc_consumption(to_decimal(form.get("prev")), to_decimal(form.get("cur")))
-    total_value = calc_amount(
-        consumption,
-        to_decimal(form.get("rate")),
-        to_decimal(form.get("debt")),
-        to_decimal(form.get("penalty")),
+@router.post("/object/{object_id}/{year}/{month}/next")
+def create_next_period(
+    object_id: int,
+    year: int,
+    month: int,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """Готовит период-следующий: Пред = Тек текущего периода."""
+    obj = get_object_for_user(session, user, object_id)
+    next_year, next_month = _next_period(year, month)
+    existing = period_accruals(session, obj.id, next_year, next_month)
+    created = 0
+    if not existing:
+        for service, accrual in period_rows(session, obj.id, year, month):
+            row = Accrual(
+                object_id=obj.id,
+                service_id=service.id,
+                year=next_year,
+                month=next_month,
+                source="carry",
+            )
+            if accrual is not None:
+                row.prev = accrual.cur
+                row.rate = accrual.rate
+            session.add(row)
+            created += 1
+        record(
+            session,
+            user,
+            "period_create",
+            "accrual",
+            f"{obj.code}/{next_year}-{next_month:02d}",
+            {"rows": created},
+        )
+        session.commit()
+    return RedirectResponse(
+        f"/object/{obj.id}/{next_year}/{next_month}", status_code=303
     )
-    service_id = str(form.get("service_id") or "")
-    html = (
-        f'<span id="cons-{service_id}" hx-swap-oob="true">{fmt_qty(consumption)}</span>'
-        f'<span id="amt-{service_id}" hx-swap-oob="true">{_fmt(total_value)}</span>'
+
+
+@router.get("/checks/readings", response_class=HTMLResponse)
+def readings_check(
+    request: Request,
+    user: User = Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    rows = readings_mismatches(session)
+    return request.app.state.templates.TemplateResponse(
+        request,
+        "checks.html",
+        {"user": user, "rows": rows, "fmt": _fmt},
     )
-    return HTMLResponse(html)
 
 
 @router.get("/payments", response_class=HTMLResponse)

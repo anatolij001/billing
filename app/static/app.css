@@ -119,6 +119,8 @@ table.grid td.calc { white-space: nowrap; }
 table.grid td.override { min-width: 8rem; }
 table.grid td.override input.cell { width: 5.5rem; margin-top: .25rem; }
 
+.hidden { display: none !important; }
+
 /* Таблица периода: двухуровневая шапка и компактные поля */
 table.grid.period th,
 table.grid.period td { padding: .3rem .3rem; vertical-align: top; }

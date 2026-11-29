@@ -123,7 +123,7 @@ def test_period_table_columns_align(admin_client, objects, accrual):
     first, _, _ = objects
     page = admin_client.get(f"/object/{first.id}/2025/1").text
 
-    row = re.search(r'<tr id="row-\d+">(.*?)</tr>', page, re.S)
+    row = re.search(r'<tr id="row-\d+"[^>]*>(.*?)</tr>', page, re.S)
     assert row is not None
     cells = len(re.findall(r"<td[ >]", row.group(1)))
     assert cells == 13
@@ -177,18 +177,101 @@ def test_owner_cannot_manage_banks(owner_client):
     assert owner_client.get("/admin/banks").status_code == 403
 
 
+def test_create_next_period_copies_readings(admin_client, objects, accrual, session):
+    first, _, services = objects
+    response = admin_client.post(
+        f"/object/{first.id}/2025/1/next", follow_redirects=False
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/object/{first.id}/2025/2"
+
+    rows = session.exec(
+        select(Accrual).where(Accrual.year == 2025, Accrual.month == 2)
+    ).all()
+    assert len(rows) == 2  # по строке на каждую услугу
+    assert all(row.source == "carry" for row in rows)
+    light = session.exec(
+        select(Accrual).where(
+            Accrual.month == 2, Accrual.service_id == services[0].id
+        )
+    ).one()
+    assert light.prev == Decimal("114.000")
+
+    # повторный клик не создаёт дублей
+    admin_client.post(f"/object/{first.id}/2025/1/next", follow_redirects=False)
+    assert len(session.exec(select(Accrual).where(Accrual.month == 2)).all()) == 2
+
+
+def test_save_period_fills_prev_from_previous(admin_client, objects, accrual, session):
+    first, _, services = objects
+    service = services[0]
+    admin_client.post(
+        f"/object/{first.id}/2025/2",
+        data={f"cur-{service.id}": "120", f"rate-{service.id}": "6,53"},
+        follow_redirects=False,
+    )
+    row = session.exec(
+        select(Accrual).where(
+            Accrual.service_id == service.id, Accrual.year == 2025, Accrual.month == 2
+        )
+    ).one()
+    assert row.prev == Decimal("114.000")
+    assert row.consumption == Decimal("6.000")
+
+
+def test_custom_bank_created_and_reused(admin_client, objects, session):
+    first, _, services = objects
+    service = services[0]
+    admin_client.post(
+        f"/object/{first.id}/2025/3",
+        data={
+            f"cur-{service.id}": "10",
+            f"rate-{service.id}": "10",
+            f"bank-{service.id}": "__custom__",
+            f"bank_new-{service.id}": "Тест-Банк",
+        },
+        follow_redirects=False,
+    )
+    row = session.exec(select(Accrual).where(Accrual.month == 3)).one()
+    assert row.bank == "Тест-Банк"
+
+    bank = session.exec(select(Bank).where(Bank.name == "Тест-Банк")).one()
+    assert bank.is_active is True
+    page = admin_client.get(f"/object/{first.id}/2025/3").text
+    assert "Тест-Банк" in page
+
+
+def test_readings_check_page(admin_client, objects, accrual, session):
+    first, _, services = objects
+    service = services[0]
+    session.add(
+        Accrual(
+            object_id=first.id,
+            service_id=service.id,
+            year=2025,
+            month=2,
+            prev=Decimal("100"),
+            cur=Decimal("110"),
+        )
+    )
+    session.commit()
+
+    page = admin_client.get("/checks/readings")
+    assert page.status_code == 200
+    assert "СВЕТ" in page.text
+    assert "Всего расхождений: 1" in page.text
+
+
+def test_readings_check_forbidden_for_owner(owner_client):
+    assert owner_client.get("/checks/readings").status_code == 403
+
+
 def test_period_page_formats_numbers_like_ods(admin_client, objects, accrual):
     first, _, _ = objects
     page = admin_client.get(f"/object/{first.id}/2025/1").text
     assert "744,42" in page
     assert "6,53" in page
     assert "744.42" not in page
-
-
-def test_calc_preview_returns_amount(admin_client):
-    response = admin_client.post("/calc", data={"prev": "0", "cur": "10", "rate": "55,32"})
-    assert response.status_code == 200
-    assert "553,20" in response.text
 
 
 def test_print_form_contains_required_lines(admin_client, objects, accrual, session):
