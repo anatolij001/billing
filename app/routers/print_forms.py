@@ -8,7 +8,8 @@ from sqlmodel import Session
 
 from app.db import get_session
 from app.models import Accrual, BillingObject, Service, User, month_title
-from app.money import fmt
+from app.money import fmt as fmt_money
+from app.money import fmt_qty, fmt_rate
 from app.queries import objects_with_data, payments_for, period_rows
 from app.security import get_current_user, get_object_for_user
 
@@ -66,7 +67,7 @@ def _render(request: Request, year: int, month: int, blocks: list[dict]) -> HTML
             "month": month,
             "month_title": month_title(month),
             "blocks": blocks,
-            "fmt": fmt,
+            "fmt": fmt_money,
         },
     )
 
@@ -130,11 +131,11 @@ def export_csv(
                     service.title,
                     month_title(month),
                     year,
-                    _csv_number(accrual.prev),
-                    _csv_number(accrual.cur),
-                    _csv_number(accrual.consumption),
-                    _csv_number(accrual.rate),
-                    _csv_number(accrual.amount),
+                    _csv_number(accrual.prev, fmt_qty),
+                    _csv_number(accrual.cur, fmt_qty),
+                    _csv_number(accrual.consumption, fmt_qty),
+                    _csv_number(accrual.rate, fmt_rate),
+                    _csv_number(accrual.amount, fmt_money),
                 ]
             )
     data = "\ufeff" + buffer.getvalue()
@@ -146,7 +147,7 @@ def export_csv(
     )
 
 
-def _csv_number(value: Decimal | None) -> str:
+def _csv_number(value: Decimal | None, formatter) -> str:
     if value is None:
         return ""
-    return f"{value:.2f}".replace(".", ",")
+    return formatter(value)

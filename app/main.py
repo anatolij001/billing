@@ -10,7 +10,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import get_settings
-from app.money import fmt
+from app.money import fmt, fmt_qty, fmt_rate
 from app.routers import auth, pages, print_forms, pwa, taxes
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -40,6 +40,9 @@ def create_app() -> FastAPI:
     application.state.templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
     application.state.templates.env.filters["num"] = _num
     application.state.templates.env.filters["sum"] = fmt
+    application.state.templates.env.filters["qty"] = fmt_qty
+    application.state.templates.env.filters["rate"] = fmt_rate
+    application.state.templates.env.filters["money"] = fmt
     application.state.static_dir = str(BASE_DIR / "static")
     application.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 

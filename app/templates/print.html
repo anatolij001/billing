@@ -25,10 +25,10 @@
         <td>{{ service.title }}</td>
         <td>{{ month_title }}</td>
         <td>{{ year }}</td>
-        <td class="right">{{ accrual.prev|sum }}</td>
-        <td class="right">{{ accrual.cur|sum }}</td>
-        <td class="right">{{ accrual.consumption|sum }}</td>
-        <td class="right">{{ accrual.rate|sum }}</td>
+        <td class="right">{{ accrual.prev|qty }}</td>
+        <td class="right">{{ accrual.cur|qty }}</td>
+        <td class="right">{{ accrual.consumption|qty }}</td>
+        <td class="right">{{ accrual.rate|rate }}</td>
         <td class="right">{{ accrual.amount|sum }}</td>
       </tr>
       {% endfor %}

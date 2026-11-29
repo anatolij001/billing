@@ -43,27 +43,37 @@
           {% for field in ("prev", "cur") %}
           <td data-label="{{ 'Пред' if field == 'prev' else 'Тек' }}">
             <input class="cell" name="{{ field }}-{{ row.id }}" inputmode="decimal"
-                   value="{{ row[field]|num }}"
+                   value="{{ row[field]|qty }}"
                    hx-post="/calc" hx-trigger="change, keyup changed delay:500ms"
                    hx-include="closest tr" hx-swap="none">
           </td>
           {% endfor %}
-          <td class="calc" data-label="Расход"><span id="cons-{{ row.id }}">{{ fmt(row.consumption) }}</span></td>
-          {% for field, label in (("rate", "Тариф"), ("debt", "Долг"), ("penalty", "Пеня")) %}
-          <td data-label="{{ label }}">
-            <input class="cell" name="{{ field }}-{{ row.id }}" inputmode="decimal"
-                   value="{{ row[field]|num }}"
+          <td data-label="Расход"><span id="cons-{{ row.id }}">{{ row.consumption|qty }}</span></td>
+          <td data-label="Тариф">
+            <input class="cell" name="rate-{{ row.id }}" inputmode="decimal"
+                   value="{{ row.rate|rate }}"
                    hx-post="/calc" hx-trigger="change, keyup changed delay:500ms"
                    hx-include="closest tr" hx-swap="none">
           </td>
-          {% endfor %}
+          <td data-label="Долг">
+            <input class="cell" name="debt-{{ row.id }}" inputmode="decimal"
+                   value="{{ row.debt|money }}"
+                   hx-post="/calc" hx-trigger="change, keyup changed delay:500ms"
+                   hx-include="closest tr" hx-swap="none">
+          </td>
+          <td data-label="Пеня">
+            <input class="cell" name="penalty-{{ row.id }}" inputmode="decimal"
+                   value="{{ row.penalty|money }}"
+                   hx-post="/calc" hx-trigger="change, keyup changed delay:500ms"
+                   hx-include="closest tr" hx-swap="none">
+          </td>
           <td class="calc amount" data-label="Сумма">
-            <span id="amt-{{ row.id }}">{{ fmt(row.amount) }}</span>
+            <span id="amt-{{ row.id }}">{{ row.amount|money }}</span>
             <label class="small override">
               <input type="checkbox" name="override-{{ row.id }}" {% if row.override %}checked{% endif %}> вручную
             </label>
             <input class="cell tiny" name="amount-{{ row.id }}" inputmode="decimal"
-                   value="{{ row.amount|num }}" aria-label="Сумма вручную">
+                   value="{{ row.amount|money }}" aria-label="Сумма вручную">
           </td>
           <td data-label="Показания, дата">
             <input class="cell date" type="date" name="readings_on-{{ row.id }}"
@@ -71,7 +81,7 @@
           </td>
           <td data-label="Оплачено">
             <input class="cell" name="paid-{{ row.id }}" inputmode="decimal"
-                   value="{{ row.paid|num }}">
+                   value="{{ row.paid|money }}">
           </td>
           <td data-label="Оплата, дата">
             <input class="cell date" type="date" name="paid_on-{{ row.id }}"
@@ -100,7 +110,7 @@
       <tfoot>
         <tr>
           <th colspan="7">ИТОГО</th>
-          <th>{{ fmt(total) }}</th>
+          <th>{{ total|money }}</th>
           <th colspan="5"></th>
         </tr>
       </tfoot>

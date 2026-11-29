@@ -12,7 +12,7 @@ from app.models import Accrual, Payment, User, month_title
 from app.money import amount as calc_amount
 from app.money import consumption as calc_consumption
 from app.money import fmt as _fmt
-from app.money import money, to_decimal
+from app.money import fmt_qty, money, round_qty, round_rate, to_decimal
 from app.queries import (
     active_banks,
     latest_period,
@@ -158,14 +158,14 @@ async def save_period(
     changed = 0
     for service, accrual in period_rows(session, obj.id, year, month):
         prefix = str(service.id)
-        prev = to_decimal(form.get(f"prev-{prefix}"))
-        cur = to_decimal(form.get(f"cur-{prefix}"))
-        rate = to_decimal(form.get(f"rate-{prefix}"))
-        debt = to_decimal(form.get(f"debt-{prefix}"))
-        penalty = to_decimal(form.get(f"penalty-{prefix}"))
+        prev = round_qty(to_decimal(form.get(f"prev-{prefix}")))
+        cur = round_qty(to_decimal(form.get(f"cur-{prefix}")))
+        rate = round_rate(to_decimal(form.get(f"rate-{prefix}")))
+        debt = money(to_decimal(form.get(f"debt-{prefix}")))
+        penalty = money(to_decimal(form.get(f"penalty-{prefix}")))
         override = form.get(f"override-{prefix}") == "on"
         manual_amount = to_decimal(form.get(f"amount-{prefix}"))
-        paid = to_decimal(form.get(f"paid-{prefix}"))
+        paid = money(to_decimal(form.get(f"paid-{prefix}")))
         readings_on = _form_date(form.get(f"readings_on-{prefix}"))
         paid_on = _form_date(form.get(f"paid_on-{prefix}"))
         bank = str(form.get(f"bank-{prefix}") or "").strip()[:100]
@@ -225,7 +225,7 @@ async def calc_preview(request: Request, user: User = Depends(get_current_user))
     )
     service_id = str(form.get("service_id") or "")
     html = (
-        f'<span id="cons-{service_id}" hx-swap-oob="true">{_fmt(consumption)}</span>'
+        f'<span id="cons-{service_id}" hx-swap-oob="true">{fmt_qty(consumption)}</span>'
         f'<span id="amt-{service_id}" hx-swap-oob="true">{_fmt(total_value)}</span>'
     )
     return HTMLResponse(html)

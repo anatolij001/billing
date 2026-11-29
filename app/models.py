@@ -23,6 +23,8 @@ MONTHS = (
 
 ROLES = ("admin", "owner")
 MONEY = Numeric(12, 2)
+QTY = Numeric(14, 3)
+RATE = Numeric(12, 4)
 
 
 def month_title(month: int) -> str:
@@ -106,10 +108,10 @@ class Accrual(SQLModel, table=True):
     year: int = Field(index=True)
     month: int
 
-    prev: Decimal | None = Field(default=None, sa_column=Column(MONEY, nullable=True))
-    cur: Decimal | None = Field(default=None, sa_column=Column(MONEY, nullable=True))
-    consumption: Decimal | None = Field(default=None, sa_column=Column(MONEY, nullable=True))
-    rate: Decimal | None = Field(default=None, sa_column=Column(MONEY, nullable=True))
+    prev: Decimal | None = Field(default=None, sa_column=Column(QTY, nullable=True))
+    cur: Decimal | None = Field(default=None, sa_column=Column(QTY, nullable=True))
+    consumption: Decimal | None = Field(default=None, sa_column=Column(QTY, nullable=True))
+    rate: Decimal | None = Field(default=None, sa_column=Column(RATE, nullable=True))
     debt: Decimal | None = Field(default=None, sa_column=Column(MONEY, nullable=True))
     prior_due: Decimal | None = Field(default=None, sa_column=Column(MONEY, nullable=True))
     penalty: Decimal | None = Field(default=None, sa_column=Column(MONEY, nullable=True))

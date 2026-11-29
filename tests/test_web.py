@@ -177,6 +177,14 @@ def test_owner_cannot_manage_banks(owner_client):
     assert owner_client.get("/admin/banks").status_code == 403
 
 
+def test_period_page_formats_numbers_like_ods(admin_client, objects, accrual):
+    first, _, _ = objects
+    page = admin_client.get(f"/object/{first.id}/2025/1").text
+    assert "744,42" in page
+    assert "6,53" in page
+    assert "744.42" not in page
+
+
 def test_calc_preview_returns_amount(admin_client):
     response = admin_client.post("/calc", data={"prev": "0", "cur": "10", "rate": "55,32"})
     assert response.status_code == 200

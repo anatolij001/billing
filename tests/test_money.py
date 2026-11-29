@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from app.money import amount, consumption, fmt, money, to_decimal, total
+from app.money import amount, consumption, fmt, fmt_qty, fmt_rate, money, to_decimal, total
 
 
 def test_consumption_from_readings():
@@ -39,3 +39,16 @@ def test_total_and_format():
     assert total([Decimal("1.10"), None, Decimal("2.20")]) == Decimal("3.30")
     assert fmt(Decimal("1234.5")) == "1 234,50"
     assert fmt(None) == "—"
+
+
+def test_quantity_and_rate_format_like_ods():
+    """В исходной таблице: показания/расход — без лишних нулей, тариф — до 4 знаков."""
+    assert fmt_qty(Decimal("114")) == "114"
+    assert fmt_qty(Decimal("12.300")) == "12,3"
+    assert fmt_qty(Decimal("12.3456")) == "12,346"
+    assert fmt_qty(Decimal("0")) == "0"
+    assert fmt_qty(None) == "—"
+
+    assert fmt_rate(Decimal("6.53")) == "6,53"
+    assert fmt_rate(Decimal("6.534567")) == "6,5346"
+    assert fmt_rate(Decimal("7")) == "7"

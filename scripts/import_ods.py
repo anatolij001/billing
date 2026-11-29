@@ -21,6 +21,8 @@ from sqlmodel import Session, select
 from app.db import get_engine
 from app.money import amount as calc_amount
 from app.money import consumption as calc_consumption
+from app.money import money as round_money
+from app.money import round_qty, round_rate
 from scripts.ods import MonthBlock, Sheet, date_from_text, iter_month_blocks, read_workbook
 
 SHEET_OBJECTS: dict[str, tuple[str, str, int]] = {
@@ -219,11 +221,18 @@ def import_sheet(
                 if isinstance(values.get("consumption"), Decimal)
                 else calc_consumption(prev, cur)
             )
+            prev = round_qty(prev)
+            cur = round_qty(cur)
+            consumption = round_qty(consumption)
             fields = ("rate", "debt", "prior_due", "penalty", "amount", "paid", "rest")
             numbers = {
-                key_name: values.get(key_name)
-                if isinstance(values.get(key_name), Decimal)
-                else None
+                key_name: (
+                    round_rate(values.get(key_name))
+                    if key_name == "rate" and isinstance(values.get(key_name), Decimal)
+                    else round_money(values.get(key_name))
+                    if isinstance(values.get(key_name), Decimal)
+                    else None
+                )
                 for key_name in fields
             }
             stored_amount = numbers["amount"]

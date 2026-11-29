@@ -93,6 +93,36 @@ def test_import_marks_bank_receipt_and_readings_date(session, workbook):
     assert row.readings_on == date(2025, 1, 15)
 
 
+def test_import_rounds_float_tails(session, tmp_path):
+    """Хвосты вида 123.456789 из файла обрезаются до 3 знаков, тариф — до 4."""
+    from tests.ods_builder import build_ods
+
+    path = build_ods(
+        tmp_path / "tails.ods",
+        {
+            "Кутепов АИ": [
+                ["ЯНВАРЬ 2025", "Пред", "Тек", "Расход", "Тариф", "Долг/переплата", "Сумма"],
+                [
+                    "СВЕТ",
+                    Decimal("10.0001"),
+                    Decimal("123.456789"),
+                    Decimal("113.456689"),
+                    Decimal("6.534567"),
+                    0,
+                    Decimal("741.11"),
+                ],
+                ["ИТОГО", None, None, None, None, None, Decimal("741.11")],
+            ]
+        },
+    )
+    run_import(path, (2025, 1), None, None, apply=True)
+    row = session.exec(select(Accrual)).one()
+    assert row.prev == Decimal("10.000")
+    assert row.cur == Decimal("123.457")
+    assert row.consumption == Decimal("113.457")
+    assert row.rate == Decimal("6.5346")
+
+
 def test_payer_line_imported_from_print_form(session, workbook, tmp_path):
     from tests.ods_builder import build_ods
 
