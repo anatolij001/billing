@@ -4,6 +4,8 @@
 
 - MVP собран и развёрнут на Pi: контейнер `billing-billing-1` в `/srv/billing`, база `billing`
   в `cloud-db`, миграция `0001_init`, админ `admin`, порт `10.8.0.2:8230` (health 200).
+- `https://billing.sidorov-an.ru`: сертификат Let's Encrypt выдан 29.11 12:48, вход через
+  домен работает (303 → 200), манифест, иконки и `sw.js` отдаются по HTTPS.
 - Импорт с 2026-11 выполнен: 58 начислений (ноябрь и декабрь 2026), 13 записей налогов,
   37 услуг, 5 объектов; печать за ноябрь 2026 — 5 блоков.
 - Бэкап: `billing-backup.timer` (03:20) → `/srv/backup/staging`, дамп в последнем снимке restic;
@@ -11,19 +13,18 @@
 
 ## Известные проблемы
 
-- `https://billing.sidorov-an.ru` не отвечает: wildcard `*.sidorov-an.ru` указывает на
-  `81.177.135.175`, а VPS с Caddy (`ztv`) — `89.169.9.50`. Сайт в Caddy уже добавлен
-  (`deploy/caddy-site.sh`, бэкап конфига сделан), сертификат Let's Encrypt не выдаётся,
-  пока `billing` не указывает на `89.169.9.50`. Нужна одна A-запись у DNS-провайдера.
+- Кеш DNS роутера (`192.168.3.1`) ещё держит старый `81.177.135.175` для `billing` — на ноутбуке
+  нужна временная строка в `/etc/hosts` (как для `office` 28.11), пока TTL не истечёт.
+  Публичные резолверы уже отдают `89.169.9.50`.
 - Пароль админа лежит в `/srv/billing/.env` (`600`) как `BILLING_ADMIN_PASSWORD`;
-  сменить — `docker compose run --rm billing python -m scripts.create_user --login admin`.
+  сменить — `docker compose run --rm -e BILLING_NEW_PASSWORD= billing python -m scripts.create_user --login admin`.
+- Установку PWA на Android нужно подтвердить руками (манифест, иконки и `sw.js` отдаются по HTTPS).
 - В листе «Питер - аренда» два блока за апрель 2026; импорт берёт более заполненный.
 - Отдельные учётки `owner` (Дементова ВИ) и TOTP отложены до после MVP.
 
 ## Следующий шаг
 
-- Добавить A-запись `billing.sidorov-an.ru → 89.169.9.50` (или CNAME на `cloud.sidorov-an.ru`),
-  дождаться сертификата и проверить `curl -o /dev/null -w '%{http_code}' https://billing.sidorov-an.ru/`
-  → `200`; затем вход под админом, печать месяца, установка PWA на Android.
+- Установить PWA на Android с `https://billing.sidorov-an.ru`, войти под админом, распечатать
+  ноябрь 2026 из браузера; после истечения TTL убрать временную строку из `/etc/hosts`.
 - Затем: перенести текущий месяц из таблицы в приложение и оставить `.ods` архивом.
 
