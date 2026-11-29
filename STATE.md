@@ -11,8 +11,10 @@
 
 ## Известные проблемы
 
-- `https://billing.sidorov-an.ru` пока не отвечает: DNS уже указывает на VPS, но сайта в Caddy
-  нет (TLS `unrecognized name`). Проверка HTTPS и установка PWA на Android — после этого шага.
+- `https://billing.sidorov-an.ru` не отвечает: wildcard `*.sidorov-an.ru` указывает на
+  `81.177.135.175`, а VPS с Caddy (`ztv`) — `89.169.9.50`. Сайт в Caddy уже добавлен
+  (`deploy/caddy-site.sh`, бэкап конфига сделан), сертификат Let's Encrypt не выдаётся,
+  пока `billing` не указывает на `89.169.9.50`. Нужна одна A-запись у DNS-провайдера.
 - Пароль админа лежит в `/srv/billing/.env` (`600`) как `BILLING_ADMIN_PASSWORD`;
   сменить — `docker compose run --rm billing python -m scripts.create_user --login admin`.
 - В листе «Питер - аренда» два блока за апрель 2026; импорт берёт более заполненный.
@@ -20,8 +22,8 @@
 
 ## Следующий шаг
 
-- Добавить сайт в Caddy на `ztv-vps`: `billing.sidorov-an.ru { reverse_proxy 10.8.0.2:8230 }`,
-  проверить `curl -o /dev/null -w '%{http_code}' https://billing.sidorov-an.ru/` → `200`,
-  вход под админом, печать месяца, установка PWA на Android.
+- Добавить A-запись `billing.sidorov-an.ru → 89.169.9.50` (или CNAME на `cloud.sidorov-an.ru`),
+  дождаться сертификата и проверить `curl -o /dev/null -w '%{http_code}' https://billing.sidorov-an.ru/`
+  → `200`; затем вход под админом, печать месяца, установка PWA на Android.
 - Затем: перенести текущий месяц из таблицы в приложение и оставить `.ods` архивом.
 
