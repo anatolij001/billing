@@ -31,9 +31,9 @@ if [ -z "$DB_PASS" ]; then
 fi
 
 {
-    printf "SELECT 'CREATE ROLE billing LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = ''billing'')\\\\gexec\n"
+    printf "SELECT 'CREATE ROLE billing LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'billing')\\\\gexec\n"
     printf "ALTER ROLE billing PASSWORD '%s';\n" "$DB_PASS"
-    printf "SELECT 'CREATE DATABASE billing OWNER billing' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = ''billing'')\\\\gexec\n"
+    printf "SELECT 'CREATE DATABASE billing OWNER billing' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'billing')\\\\gexec\n"
 } | docker exec -i cloud-db sh -lc 'psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 -q'
 
 docker exec -i cloud-db sh -lc 'psql -U "$POSTGRES_USER" -d billing -tAc "SELECT 1"' >/dev/null
